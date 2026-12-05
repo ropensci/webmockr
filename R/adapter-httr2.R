@@ -56,8 +56,8 @@ req_method_get_w <- function(req) {
 #' @param x an unexecuted httr2 request object
 #' @return a `httr2_request`
 build_httr2_request <- function(x) {
-  headers <- as.list(httr2::req_get_headers(x, "reveal")) %||% NULL
-  auth <- check_user_pwd(x$options$userpwd) %||% NULL
+  headers <- httr2::req_get_headers(x, "reveal")
+  auth <- check_user_pwd(x$options$userpwd)
   if (!is.null(auth)) {
     auth_header <- prep_auth(auth)
     headers <- c(headers, auth_header)
