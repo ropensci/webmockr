@@ -23,7 +23,8 @@
 #' - query: (list) a named list. values are coerced to character
 #' class in the recorded stub. You can pass numeric, integer, etc., but
 #' all will be coerced to character.
-#' - body: various, including character string, list, raw, numeric,
+#' - body: various, including character string (including JSON and XML
+#' strings), list, raw, numeric, an xml2 document (`xml2::xml_document`),
 #' upload ([crul::upload()], [httr::upload_file()], [curl::form_file()], or
 #' [curl::form_data()] they both create the same object in the end). for the
 #' special case of an empty request body use `NA` instead of `NULL` because
@@ -42,7 +43,18 @@
 #'
 #' - query: compare stubs and requests with `identical()`. this compares
 #' named lists, so both list names and values are compared
-#' - body: varies depending on the body format (list vs. character, etc.)
+#' - body: varies depending on the body format (list vs. character, etc.).
+#' For XML request bodies (content type `application/xml` or `text/xml`),
+#' the request body is parsed and compared to the stub body, which can be a
+#' list, an XML string, or an xml2 document (requires the xml2 package).
+#' Attribute order, whitespace between elements, comments, and the XML
+#' declaration are ignored, as is the order of differently named elements;
+#' the order of repeated elements with the same name does matter. XML
+#' attributes and child elements that only contain text are not
+#' distinguished (`<a b="1"/>` and `<a><b>1</b></a>` match the same stub)
+#' and namespaces are ignored. If the request body can't be parsed as XML
+#' a warning is thrown and the raw strings are compared instead. See the
+#' examples in [stub_request()]
 #' - headers: compare stub and request values with `==`. list names are
 #' compared with `%in%`. `basic_auth` is included in headers (with the name
 #' Authorization)

@@ -245,6 +245,12 @@ BodyPattern <- R6::R6Class(
     #' the mock)
     #' @return A new `BodyPattern` object
     initialize = function(pattern) {
+      # xml2 objects can't be compared directly (they hold external pointers),
+      # so keep them around as an xml string
+      if (inherits(pattern, c("xml_document", "xml_node"))) {
+        pattern <- xml_as_string(pattern)
+      }
+
       if (inherits(pattern, "partial")) {
         self$partial <- attr(pattern, "partial_match") %||% FALSE
         self$partial_type <- attr(pattern, "partial_type")
@@ -272,10 +278,18 @@ BodyPattern <- R6::R6Class(
         if (length(self$pattern) == 0) {
           return(TRUE)
         }
+        pattern <- self$pattern
+        if (private$body_format(content_type) == "xml") {
+          # a list can't distinguish xml attributes from child elements, so
+          # put it in the same normalized form as the parsed xml body
+          pattern <- normalize_xml_list(pattern)
+        }
         private$matching_hashes(
-          self$pattern,
+          pattern,
           private$body_as_hash(body, content_type)
         )
+      } else if (is_xml_string(self$pattern) && is_xml_string(body)) {
+        private$matches_xml(body)
       } else {
         # FIXME: add partial approach later
         (private$empty_string(self$pattern) && private$empty_string(body)) ||
@@ -298,6 +312,39 @@ BodyPattern <- R6::R6Class(
   private = list(
     empty_string = function(string) {
       is_null(string) || !nzchar(string)
+    },
+    # warn that parsing xml failed, `err` is the error from the parser
+    warn_xml_failed = function(err) {
+      msg <- trimws(conditionMessage(err))
+      rlang::warn(
+        c(
+          "xml to list conversion failed; using xml string for comparison",
+          "i" = "{msg}"
+        ),
+        use_cli_format = TRUE
+      )
+    },
+    # compare an xml string pattern to an xml string body, ignoring
+    # differences that don't matter (whitespace, attribute order, etc.)
+    matches_xml = function(body) {
+      parsed <- rlang::try_fetch(
+        list(xml_to_list(self$pattern), xml_to_list(body)),
+        error = function(e) e
+      )
+      if (rlang::is_error(parsed)) {
+        private$warn_xml_failed(parsed)
+        return(all(self$pattern == body))
+      }
+      private$matching_hashes(parsed[[1]], parsed[[2]])
+    },
+    body_format = function(content_type) {
+      if (is_empty(content_type)) {
+        content_type <- ""
+      }
+      if (grepl("json", content_type)) {
+        return("json")
+      }
+      BODY_FORMATS[[content_type]] %||% ""
     },
     matching_hashes = function(pattern, body) {
       if (is_null(pattern)) {
@@ -340,31 +387,20 @@ BodyPattern <- R6::R6Class(
       if (inherits(body, "form_file")) {
         body <- unclass(body)
       }
-      if (is_empty(content_type)) {
-        content_type <- ""
-      }
-      bctype <- BODY_FORMATS[[content_type]] %||% ""
-      if (grepl("json", content_type)) {
-        bctype <- "json"
-      }
+      bctype <- private$body_format(content_type)
       if (bctype == "json") {
         jsonlite::fromJSON(body, FALSE)
       } else if (bctype == "xml") {
-        check_installed("xml2")
+        # nothing to parse (e.g., NULL body, or already a list)
+        if (!is.character(body) && !is.raw(body)) {
+          return(body)
+        }
         try_xml2list <- rlang::try_fetch(
-          {
-            body_xml <- xml2::read_xml(body)
-            xml_as_list <- xml2::as_list(body_xml)
-            lapply(xml_as_list, promote_attr)
-          },
+          xml_to_list(body),
           error = function(e) e
         )
         if (rlang::is_error(try_xml2list)) {
-          rlang::warn(
-            "xml to list conversion failed; using xml string for comparison",
-            use_cli_format = TRUE,
-            .frequency = "always"
-          )
+          private$warn_xml_failed(try_xml2list)
           body
         } else {
           try_xml2list
@@ -393,36 +429,94 @@ BODY_FORMATS <- list(
   "text/plain" = "plain"
 )
 
-# remove_reserved & promote_attr from
-# https://www.garrickadenbuie.com/blog/recursive-xml-workout/
-remove_reserved <- function(this_attr) {
-  reserved_attr <- c(
-    "class",
-    "comment",
-    "dim",
-    "dimnames",
-    "names",
-    "row.names",
-    "tsp"
-  )
-  if (!any(reserved_attr %in% names(this_attr))) {
-    return(this_attr)
-  }
-  for (reserved in reserved_attr) {
-    if (!is.null(this_attr[[reserved]])) this_attr[[reserved]] <- NULL
-  }
-  this_attr
+# xml helpers ----------------------
+# xml2 objects hold external pointers, so two identical documents are never
+# `identical()`. To compare xml we convert both sides to a normalized list.
+
+# a single string that looks like xml (as opposed to a file path or url, which
+# xml2::read_xml() would also accept)
+is_xml_string <- function(x) {
+  is.character(x) && length(x) == 1 && !is.na(x) && grepl("^\\s*<", x)
 }
-promote_attr <- function(ll) {
-  this_attr <- attributes(ll)
-  this_attr <- remove_reserved(this_attr)
-  if (length(ll)) {
-    # recursive case
-    c(this_attr, lapply(ll, promote_attr))
-  } else {
-    # base case (no sub-items)
-    this_attr
+
+# xml2 object to a string, without the xml declaration
+xml_as_string <- function(x) {
+  trimws(sub("^<\\?xml[^>]*\\?>", "", paste(as.character(x), collapse = "")))
+}
+
+# Convert xml to a normalized list.
+# x: an xml string, raw vector, or xml2 document/node.
+# Errors if x can't be parsed.
+#
+# - attributes are promoted to list elements, alongside child elements
+# - text is trimmed, and blank text is dropped
+# - comments are dropped, CDATA is treated as text
+# - namespaces are ignored (element/attribute names are local names)
+# - see normalize_xml_list() for the rest
+xml_to_list <- function(x) {
+  check_installed("xml2")
+  if (inherits(x, "xml_node")) {
+    # go via a string so we never modify the object we were given
+    x <- xml_as_string(x)
   }
+  if (is.raw(x)) {
+    x <- rawToChar(x)
+  }
+  if (!is_xml_string(x)) {
+    abort("expected an xml string, raw vector, or xml2 document or node")
+  }
+  doc <- xml2::read_xml(x, options = c("NOBLANKS", "NOCDATA"))
+  xml2::xml_remove(xml2::xml_find_all(doc, "//comment()"))
+  normalize_xml_list(clean_xml_list(xml2::as_list(doc)))
+}
+
+# xml2::as_list() stores attributes as R attributes; move them into the list
+# and unescape those xml2 had to escape because they are special in R
+clean_xml_list <- function(x) {
+  if (!is.list(x)) {
+    return(trimws(x))
+  }
+  attrs <- attributes(x)
+  attrs <- attrs[names(attrs) != "names"]
+  if (length(attrs)) {
+    names(attrs) <- sub(
+      "^\\.(class|comment|dim|dimnames|names|row\\.names|tsp)$",
+      "\\1",
+      names(attrs)
+    )
+  }
+  kids <- lapply(unclass(x), clean_xml_list)
+  blank <- vapply(
+    kids,
+    function(z) is.character(z) && length(z) == 1 && !nzchar(z),
+    NA
+  )
+  c(as.list(attrs), kids[!blank])
+}
+
+# Put a list representing xml in a canonical form so lists made by hand and
+# lists made from xml can be compared:
+# - elements are sorted by name, as attribute order never matters in xml. The
+#   sort is stable, so repeated elements keep their relative order. A
+#   consequence is that the order of differently named elements is ignored
+# - a list holding just one unnamed value is replaced by the value, so
+#   `list(a = list("x"))` and `list(a = "x")` are the same
+#
+# Note that attributes and child elements with text only can't be told apart
+# in this form: `<a b="1"/>` and `<a><b>1</b></a>` are the same.
+normalize_xml_list <- function(x) {
+  if (!is.list(x)) {
+    return(x)
+  }
+  x <- lapply(x, normalize_xml_list)
+  if (!is.null(names(x))) {
+    x <- x[order(names(x), method = "radix")]
+  }
+  nms <- names(x)
+  if (length(x) == 1 && (is.null(nms) || !nzchar(nms)) && !is.list(x[[1]])) {
+    return(x[[1]])
+  }
+  x
 }
 
 #' @title UriPattern

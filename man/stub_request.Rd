@@ -164,6 +164,45 @@ POST("https://example.com", body = list(foo = "bar"))
 PUT("https://google.com", body = list(foo = "bar"))
 \dontshow{stub_registry_clear()}
 
+# xml request body
+## the stub body can be a list, an xml string, or an xml2 document. It's
+## compared to the parsed request body, so differences in attribute order
+## and whitespace don't matter
+library(httr)
+httr_mock()
+### list
+stub_request("post", "https://example.com/xml") \%>\%
+  wi_th(body = list(data = list(a = "1", b = "five"))) \%>\%
+  to_return(body = "matched a list stub")
+res <- POST("https://example.com/xml",
+  body = '<data b="five" a="1" />',
+  content_type("application/xml")
+)
+rawToChar(content(res, "raw"))
+\dontshow{stub_registry_clear()}
+### xml string
+stub_request("post", "https://example.com/xml") \%>\%
+  wi_th(body = '<data a="1" b="five"/>') \%>\%
+  to_return(body = "matched an xml string stub")
+res <- POST("https://example.com/xml",
+  body = '<data b="five" a="1">\n</data>',
+  content_type("application/xml")
+)
+rawToChar(content(res, "raw"))
+\dontshow{stub_registry_clear()}
+### xml2 document
+if (requireNamespace("xml2", quietly = TRUE)) {
+  stub_request("post", "https://example.com/xml") \%>\%
+    wi_th(body = xml2::read_xml('<data a="1" b="five"/>')) \%>\%
+    to_return(body = "matched an xml2 document stub")
+  res <- POST("https://example.com/xml",
+    body = '<data b="five" a="1" />',
+    content_type("application/xml")
+  )
+  rawToChar(content(res, "raw"))
+}
+\dontshow{stub_registry_clear()}
+
 # just headers
 headers <- list(
   "Accept-Encoding" = "gzip, deflate",

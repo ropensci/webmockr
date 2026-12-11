@@ -48,6 +48,9 @@ hdl_lst <- function(x) {
   if (inherits(x, "mock_file")) {
     return(paste0("mock file, path: ", x$path))
   }
+  if (inherits(x, c("xml_document", "xml_node"))) {
+    return(xml_as_string(x))
+  }
   if (inherits(x, c("list", "partial"))) {
     if (is_nested(x)) {
       subs(l2c(x), 80)

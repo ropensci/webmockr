@@ -2,6 +2,10 @@ webmockr (development version)
 ==============
 
 * `RequestPattern` is no longer exported (#145)
+* Matching request bodies that are XML is now more flexible (#134). The body in a stub (`wi_th(body = )`) can be a list, an XML string, or an `xml2` document (`xml_document`); it's compared to the request body after both are parsed to a normalized list, so differences in attribute order, whitespace, comments, and the XML declaration no longer matter. Previously only list stubs worked (and only for simple cases), XML string stubs were compared as raw strings, and `xml_document` stubs errored. See `?wi_th` for details on how XML bodies are compared
+* Fixed XML to list conversion for request bodies: elements with text content (e.g., `<a>text</a>`) failed to convert, and XML attributes named like R attributes (e.g., `class`, `names`) were dropped
+* The warning thrown when a request body can't be parsed as XML ("xml to list conversion failed") now includes the parser's error message, and is now thrown whether the stub body is a list or a string. Previously it was never thrown for string stubs (#134)
+* Fixed `stub_request() %>% wi_th(body = <xml_document>)`, which errored when the stub was printed or compared with other stubs (#134)
 * Gains new function `request_registry_filter()` to filter requests that have matched stubs. can be used to introspect requests made during tests, or outside of tests (#154)
 
 webmockr 2.2.0

@@ -245,8 +245,270 @@ test_that("should warn when xml parsing fails and fall back to the xml string", 
       body = '<data a="1" b="five" '
     )
   )
-  expect_false(pattern$matches(rs_xml_parse_fail))
-  # expect_warning(pattern$matches(rs_xml_parse_fail)) # FIXME: should throw warning
+  expect_warning(
+    res <- pattern$matches(rs_xml_parse_fail),
+    "xml to list conversion failed"
+  )
+  expect_false(res)
+
+  # list stub and body that fails to parse also warns
+  pattern_list <- RequestPattern$new(
+    method = "get",
+    uri = hb("/get"),
+    body = list(data = list(a = "1", b = "five"))
+  )
+  expect_warning(
+    res <- pattern_list$matches(rs_xml_parse_fail),
+    "xml to list conversion failed"
+  )
+  expect_false(res)
+
+  # the warning includes the parser's error, even if it has glue/cli braces
+  rs_xml_braces <- RequestSignature$new(
+    method = "get",
+    uri = hb("/get"),
+    options = list(
+      headers = list(`Content-Type` = "application/xml"),
+      body = '<data a="{oops}" {b} '
+    )
+  )
+  w <- tryCatch(
+    pattern_list$matches(rs_xml_braces),
+    warning = function(w) w
+  )
+  expect_s3_class(w, "warning")
+  expect_match(conditionMessage(w), "xml to list conversion failed")
+  # more than one line: the parser's error is included
+  expect_gt(length(strsplit(conditionMessage(w), "\n")[[1]]), 1)
+
+  # identical unparseable strings still match via the string fallback
+  pattern_bad <- RequestPattern$new(
+    method = "get",
+    uri = hb("/get"),
+    body = '<data a="1" b="five" '
+  )
+  expect_warning(
+    res <- pattern_bad$matches(rs_xml_parse_fail),
+    "xml to list conversion failed"
+  )
+  expect_true(res)
+})
+
+# helpers for the xml body tests below
+xml_pattern <- function(body) {
+  RequestPattern$new(method = "get", uri = hb("/get"), body = body)
+}
+xml_sig <- function(body, content_type = "application/xml") {
+  RequestSignature$new(
+    method = "get",
+    uri = hb("/get"),
+    options = list(
+      headers = list(`Content-Type` = content_type),
+      body = body
+    )
+  )
+}
+
+test_that("xml_to_list: normalizes xml to a comparable list", {
+  skip_if_not_installed("xml2")
+
+  # attributes are promoted and sorted, so attribute order doesn't matter
+  expect_equal(
+    xml_to_list('<data b="five" a="1"/>'),
+    list(data = list(a = "1", b = "five"))
+  )
+  # text-only elements collapse to a string; whitespace is trimmed
+  expect_equal(
+    xml_to_list("<a>\n  <b> x </b>\n</a>"),
+    list(a = list(b = "x"))
+  )
+  # attributes + text (unnamed text sorts first)
+  expect_equal(
+    xml_to_list('<a x="1">text</a>'),
+    list(a = list("text", x = "1"))
+  )
+  # comments are dropped, CDATA is text
+  expect_equal(
+    xml_to_list("<a><!-- hi --><b>x</b></a>"),
+    list(a = list(b = "x"))
+  )
+  expect_equal(
+    xml_to_list("<a><![CDATA[<b/>]]></a>"),
+    list(a = "<b/>")
+  )
+  # the xml_document passed in is not modified
+  with_comment <- xml2::read_xml("<a><!-- hi --><b/></a>")
+  invisible(xml_to_list(with_comment))
+  expect_match(as.character(with_comment), "<!-- hi -->", fixed = TRUE)
+  # empty elements
+  expect_equal(xml_to_list("<a><b/></a>"), list(a = list(b = list())))
+  # xml attributes named like reserved R attributes aren't dropped
+  expect_equal(
+    xml_to_list('<a class="k" names="n"/>'),
+    list(a = list(class = "k", names = "n"))
+  )
+  # xml_document and xml_node inputs
+  doc <- xml2::read_xml('<a x="1"><b>y</b></a>')
+  expect_equal(xml_to_list(doc), list(a = list(b = "y", x = "1")))
+  expect_equal(
+    xml_to_list(xml2::xml_find_first(doc, "//b")),
+    list(b = "y")
+  )
+  # strings that aren't xml are not treated as file paths/urls
+  expect_error(xml_to_list("https://hb.cran.dev/xml"), "xml")
+  expect_error(xml_to_list("DESCRIPTION"), "xml")
+})
+
+test_that("xml bodies: list stubs", {
+  skip_if_not_installed("xml2")
+
+  # attribute order doesn't matter
+  pattern <- xml_pattern(list(data = list(b = "five", a = "1")))
+  expect_true(pattern$matches(xml_sig('<data a="1" b="five" />')))
+  expect_false(pattern$matches(xml_sig('<data a="1" b="six" />')))
+
+  # text nodes, as a string or as a list
+  rs <- xml_sig("<a><b>x</b></a>")
+  expect_true(xml_pattern(list(a = list(b = "x")))$matches(rs))
+  expect_true(xml_pattern(list(a = list(b = list("x"))))$matches(rs))
+  expect_false(xml_pattern(list(a = list(b = "y")))$matches(rs))
+  expect_true(
+    xml_pattern(list(a = list(b = "x")))$matches(
+      xml_sig("<a>\n  <b>x</b>\n</a>")
+    )
+  )
+
+  # attributes and text together
+  expect_true(
+    xml_pattern(list(a = list(x = "1", "text")))$matches(
+      xml_sig('<a x="1">text</a>')
+    )
+  )
+
+  # numeric values in the stub are compared as strings
+  expect_true(
+    xml_pattern(list(a = list(n = 5)))$matches(xml_sig('<a n="5"/>'))
+  )
+
+  # repeated siblings must keep their relative order
+  stub <- list(r = list(i = "1", i = "2"))
+  expect_true(
+    xml_pattern(stub)$matches(xml_sig("<r><i>1</i><i>2</i></r>"))
+  )
+  expect_false(
+    xml_pattern(stub)$matches(xml_sig("<r><i>2</i><i>1</i></r>"))
+  )
+  # missing / extra children
+  expect_false(xml_pattern(stub)$matches(xml_sig("<r><i>1</i></r>")))
+  expect_false(
+    xml_pattern(stub)$matches(xml_sig("<r><i>1</i><i>2</i><i>3</i></r>"))
+  )
+
+  # other content types with xml in them
+  expect_true(
+    xml_pattern(list(a = list(b = "x")))$matches(
+      xml_sig("<a><b>x</b></a>", "text/xml")
+    )
+  )
+})
+
+test_that("xml bodies: xml string stubs", {
+  skip_if_not_installed("xml2")
+
+  pattern <- xml_pattern('<data a="1" b="five"/>')
+  # attribute order, self-closing vs not, declaration
+  expect_true(pattern$matches(xml_sig('<data b="five" a="1"></data>')))
+  expect_true(pattern$matches(xml_sig('<data  a="1"   b="five" />')))
+  expect_true(
+    pattern$matches(
+      xml_sig('<?xml version="1.0" encoding="UTF-8"?>\n<data a="1" b="five"/>')
+    )
+  )
+  expect_false(pattern$matches(xml_sig('<data a="2" b="five"/>')))
+  expect_false(pattern$matches(xml_sig('<data a="1"/>')))
+
+  # whitespace between elements
+  pattern2 <- xml_pattern("<data><x>1</x><y>2</y></data>")
+  expect_true(pattern2$matches(xml_sig(
+    "<data>\n  <x>1</x>\n  <y>2</y>\n</data>"
+  )))
+  expect_false(pattern2$matches(xml_sig("<data><x>1</x><y>3</y></data>")))
+  expect_false(pattern2$matches(xml_sig("<data><x>1</x></data>")))
+
+  # an xml string stub also matches a list-like json body? no
+  expect_false(
+    pattern$matches(xml_sig(
+      '{"data": {"a": "1", "b": "five"}}',
+      "application/json"
+    ))
+  )
+
+  # no content type: still compared as xml, without a warning
+  rs_no_ctype <- RequestSignature$new(
+    method = "get",
+    uri = hb("/get"),
+    options = list(body = '<data b="five" a="1"/>')
+  )
+  expect_true(pattern$matches(rs_no_ctype))
+  rs_plain <- RequestSignature$new(
+    method = "get",
+    uri = hb("/get"),
+    options = list(body = "just some text")
+  )
+  expect_warning(res <- pattern$matches(rs_plain), NA)
+  expect_false(res)
+
+  # no body at all
+  expect_warning(res <- pattern$matches(xml_sig(NULL)), NA)
+  expect_false(res)
+})
+
+test_that("xml bodies: xml_document stubs", {
+  skip_if_not_installed("xml2")
+
+  # the original problem in #134: identical() on xml_documents is always FALSE
+  x <- xml2::read_xml("<foo> <bar> text <baz/> </bar> </foo>")
+  y <- xml2::read_xml("<foo> <bar> text <baz/> </bar> </foo>")
+  expect_false(identical(x, y))
+
+  pattern <- xml_pattern(xml2::read_xml('<data a="1" b="five"/>'))
+  expect_type(pattern$body_pattern$pattern, "character")
+  expect_true(pattern$matches(xml_sig('<data b="five" a="1"></data>')))
+  expect_false(pattern$matches(xml_sig('<data a="2" b="five"/>')))
+
+  # no content type
+  rs_no_ctype <- RequestSignature$new(
+    method = "get",
+    uri = hb("/get"),
+    options = list(body = '<data b="five" a="1"/>')
+  )
+  expect_true(pattern$matches(rs_no_ctype))
+
+  # nested document with text, as in the issue
+  pattern2 <- xml_pattern(x)
+  expect_true(
+    pattern2$matches(xml_sig("<foo>\n <bar>text<baz/></bar>\n</foo>"))
+  )
+  expect_false(pattern2$matches(xml_sig("<foo><bar>other<baz/></bar></foo>")))
+
+  # an xml_document stub can be printed and registered
+  stub <- stub_request("post", hb("/post"))
+  wi_th(stub, body = xml2::read_xml('<data a="1"/>'))
+  expect_type(stub$to_s(), "character")
+  expect_match(stub$to_s(), "<data a=\"1\"/>", fixed = TRUE)
+  stub_registry_clear()
+})
+
+test_that("xml bodies: partial matching still works", {
+  skip_if_not_installed("xml2")
+
+  rs <- xml_sig('<data a="1" b="five"/>')
+  expect_true(
+    xml_pattern(including(list(data = list(a = "1", b = "five"))))$matches(rs)
+  )
+  expect_false(
+    xml_pattern(including(list(data = list(a = "2", b = "five"))))$matches(rs)
+  )
 })
 
 test_that("should work with basic_auth", {

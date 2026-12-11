@@ -122,6 +122,9 @@ make_body <- function(x) {
   if (inherits(x, "mock_file")) {
     x <- x$payload
   }
+  if (inherits(x, c("xml_document", "xml_node"))) {
+    return(paste0(" with body ", xml_as_string(x)))
+  }
   if (inherits(x, c("form_file", "partial"))) {
     x <- unclass(x)
   }

@@ -34,7 +34,8 @@ Values for query, body, headers, and basic_auth:
 \item query: (list) a named list. values are coerced to character
 class in the recorded stub. You can pass numeric, integer, etc., but
 all will be coerced to character.
-\item body: various, including character string, list, raw, numeric,
+\item body: various, including character string (including JSON and XML
+strings), list, raw, numeric, an xml2 document (\code{xml2::xml_document}),
 upload (\code{\link[crul:upload]{crul::upload()}}, \code{\link[httr:upload_file]{httr::upload_file()}}, \code{\link[curl:form_file]{curl::form_file()}}, or
 \code{\link[curl:form_data]{curl::form_data()}} they both create the same object in the end). for the
 special case of an empty request body use \code{NA} instead of \code{NULL} because
@@ -54,7 +55,18 @@ are tested for matches in the following ways:
 \itemize{
 \item query: compare stubs and requests with \code{identical()}. this compares
 named lists, so both list names and values are compared
-\item body: varies depending on the body format (list vs. character, etc.)
+\item body: varies depending on the body format (list vs. character, etc.).
+For XML request bodies (content type \code{application/xml} or \code{text/xml}),
+the request body is parsed and compared to the stub body, which can be a
+list, an XML string, or an xml2 document (requires the xml2 package).
+Attribute order, whitespace between elements, comments, and the XML
+declaration are ignored, as is the order of differently named elements;
+the order of repeated elements with the same name does matter. XML
+attributes and child elements that only contain text are not
+distinguished (\verb{<a b="1"/>} and \verb{<a><b>1</b></a>} match the same stub)
+and namespaces are ignored. If the request body can't be parsed as XML
+a warning is thrown and the raw strings are compared instead. See the
+examples in \code{\link[=stub_request]{stub_request()}}
 \item headers: compare stub and request values with \code{==}. list names are
 compared with \code{\%in\%}. \code{basic_auth} is included in headers (with the name
 Authorization)
