@@ -7,6 +7,7 @@ webmockr (development version)
 * The warning thrown when a request body can't be parsed as XML ("xml to list conversion failed") now includes the parser's error message, and is now thrown whether the stub body is a list or a string. Previously it was never thrown for string stubs (#134)
 * Fixed `stub_request() %>% wi_th(body = <xml_document>)`, which errored when the stub was printed or compared with other stubs (#134)
 * Gains new function `request_registry_filter()` to filter requests that have matched stubs. can be used to introspect requests made during tests, or outside of tests (#154)
+* Fix for upcoming httr2 1.4 (#155) thanks @hadley
 
 webmockr 2.2.0
 ==============
