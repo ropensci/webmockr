@@ -1,0 +1,511 @@
+---
+title: "How webmockr works - details"
+format:
+  html:
+    include-after-body: _enlarge-diagrams.html
+---
+
+A map of how the exported functions and the R6 classes in `webmockr` relate to one another, to help contributors find their way around the code. See also [How webmockr works](how-webmockr-works.html).
+
+The diagrams are [Mermaid](https://mermaid.js.org/), rendered by Quarto. **Click any diagram to enlarge it**; click again to zoom, and press Esc to close. In the flowcharts:
+
+- blue rounded boxes are **exported functions**
+- green boxes are **R6 classes** (or internal helpers where noted)
+- orange cylinders are **package-level state**, created in `.onLoad()` (`R/onload.R`) or at the top level of a file
+- grey boxes are **external** things, such as the HTTP client packages
+
+## The big picture
+
+There are three layers:
+
+1. **User-facing functions**: build stubs (`stub_request()` and friends), turn mocking on and off (`enable()`/`disable()`), and inspect/clear state.
+2. **Package-level state**: a stub registry, a request registry, an adapter registry, a configuration environment, and a "light switch" environment recording which HTTP clients are enabled.
+3. **R6 classes**: the machinery doing the work. The adapters sit between `crul`/`httr`/`httr2` and everything else.
+
+```{mermaid}
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "system-ui, -apple-system, Segoe UI, sans-serif", "fontSize": "15px", "textColor": "#1f2933", "primaryTextColor": "#1f2933", "lineColor": "#5b6770", "clusterBkg": "#f6f8fa", "clusterBorder": "#c9d1d9", "edgeLabelBackground": "#ffffff", "labelBackground": "#ffffff", "tertiaryColor": "#f6f8fa", "primaryColor": "#e8f1fb", "primaryBorderColor": "#2f6db5"}, "flowchart": {"curve": "basis", "padding": 12, "nodeSpacing": 40, "rankSpacing": 55}}}%%
+flowchart TD
+  subgraph user["User-facing functions"]
+    stubfns(["stub_request, wi_th,<br/>to_return, to_raise,<br/>to_timeout"])
+    switchfns(["enable, disable,<br/>enabled, httr_mock,<br/>httr2_mock"])
+    inspectfns(["stub_registry, request_registry,<br/>last_stub, last_request,<br/>request_registry_filter,<br/>stub_body_diff"])
+    clearfns(["stub_registry_clear,<br/>request_registry_clear,<br/>remove_request_stub,<br/>webmockr_reset"])
+    conffns(["webmockr_configure<br/>and friends"])
+  end
+
+  subgraph state["Package-level state"]
+    stubreg[("webmockr_stub_registry<br/>StubRegistry")]
+    reqreg[("webmockr_request_registry<br/>RequestRegistry")]
+    adreg[("http_lib_adapter_registry<br/>HttpLibAdapaterRegistry")]
+    conf[("webmockr_conf_env")]
+    light[("webmockr_lightswitch")]
+  end
+
+  subgraph clients["HTTP client packages"]
+    libs["crul, httr, httr2"]
+  end
+
+  adapters["CrulAdapter<br/>HttrAdapter<br/>Httr2Adapter"]
+
+  stubfns --> stubreg
+  clearfns --> stubreg
+  clearfns --> reqreg
+  inspectfns --> stubreg
+  inspectfns --> reqreg
+  conffns --> conf
+  switchfns --> adreg
+  switchfns --> light
+  adreg --> adapters
+  adapters -- "install callback" --> libs
+  libs -- "every request" --> adapters
+  adapters --> stubreg
+  adapters --> reqreg
+  adapters --> conf
+
+  classDef fn fill:#e8f1fb,stroke:#2f6db5,color:#1f2933
+  classDef cls fill:#eaf6ee,stroke:#2e7d4f,color:#1f2933
+  classDef state fill:#fff4e0,stroke:#c77b0a,color:#1f2933
+  classDef ext fill:#eef0f2,stroke:#7b8794,color:#1f2933
+  class stubfns,switchfns,inspectfns,clearfns,conffns fn
+  class stubreg,reqreg,adreg,conf,light state
+  class adapters cls
+  class libs ext
+  style user fill:#f6f8fa,stroke:#c9d1d9,color:#1f2933
+  style state fill:#f6f8fa,stroke:#c9d1d9,color:#1f2933
+  style clients fill:#f6f8fa,stroke:#c9d1d9,color:#1f2933
+```
+
+## R6 classes
+
+### Adapters and registries
+
+`Adapter` is an abstract parent: it implements `handle_request()` once, and each client-specific subclass only fills in a handful of private hooks (how to turn a client request into a `RequestSignature`, how to build a client-native response, how to actually perform a real request, and how to switch the client's mocking callback on or off).
+
+Registries hold things. `StubRegistry` holds `StubbedRequest` objects (what the user *expects*); `RequestRegistry` holds `RequestSignature` objects (what *actually happened*) via a `HashCounter`. Each `StubbedRequest` also has its own `StubCounter`, used to pick which `to_return()` in a sequence to serve next.
+
+```{mermaid}
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "system-ui, -apple-system, Segoe UI, sans-serif", "fontSize": "15px", "textColor": "#1f2933", "primaryTextColor": "#1f2933", "lineColor": "#5b6770", "clusterBkg": "#f6f8fa", "clusterBorder": "#c9d1d9", "edgeLabelBackground": "#ffffff", "labelBackground": "#ffffff", "tertiaryColor": "#f6f8fa", "primaryColor": "#eaf6ee", "primaryBorderColor": "#2e7d4f", "mainBkg": "#eaf6ee", "nodeBorder": "#2e7d4f"}}}%%
+classDiagram
+  direction TB
+
+  class Adapter {
+    <<abstract>>
+    +client
+    +name
+    +enable(quiet)
+    +disable(quiet)
+    +handle_request(req)
+    +remove_stubs()
+    -build_stub_response(stub)
+    -add_response_sequences(stub, response)
+    -make_stub_request_code(x)
+    -make_body_diff(request_signature)
+  }
+  class CrulAdapter {
+    -build_request: build_crul_request
+    -build_response: build_crul_response
+    -fetch_request()
+    -mock: crul_mock
+  }
+  class HttrAdapter {
+    -build_request: build_httr_request
+    -build_response: build_httr_response
+    -fetch_request()
+    -mock: httr_mock
+  }
+  class Httr2Adapter {
+    -build_request: build_httr2_request
+    -build_response: build_httr2_response
+    -fetch_request()
+    -mock: httr2_mock
+  }
+  class HttpLibAdapaterRegistry {
+    +adapters
+    +register(x)
+  }
+
+  class StubRegistry {
+    +request_stubs
+    +register_stub(stub)
+    +find_stubbed_request(req)
+    +request_stub_for(request_signature, count)
+    +is_registered(x)
+    +is_stubbed(stub)
+    +remove_request_stub(stub)
+    +remove_all_request_stubs()
+  }
+  class StubbedRequest {
+    +method
+    +uri
+    +uri_regex
+    +query
+    +body
+    +request_headers
+    +responses_sequences
+    +counter
+    +with(...)
+    +to_return(...)
+    +to_timeout()
+    +to_raise(x)
+    +to_s()
+    +reset()
+  }
+  class StubCounter {
+    +hash
+    +put(x)
+    +count()
+  }
+
+  class RequestRegistry {
+    +request_signatures
+    +register_request(request)
+    +times_executed(request_pattern)
+    +reset()
+  }
+  class HashCounter {
+    +hash
+    +put(req_sig)
+    +get(req_sig)
+  }
+  class RequestSignature {
+    +method
+    +uri
+    +body
+    +headers
+    +as_list()
+    +to_s()
+  }
+  class Response {
+    +set_url()
+    +set_body()
+    +set_status()
+    +set_request_headers()
+    +set_response_headers()
+    +get_body()
+    +get_status()
+  }
+
+  Adapter <|-- CrulAdapter
+  Adapter <|-- HttrAdapter
+  Adapter <|-- Httr2Adapter
+
+  HttpLibAdapaterRegistry o-- Adapter : registers one per client
+  StubRegistry o-- StubbedRequest : holds many
+  StubbedRequest *-- StubCounter : counter
+  RequestRegistry *-- HashCounter : request_signatures
+  HashCounter o-- RequestSignature : keyed by to_s()
+  StubCounter o-- RequestSignature : matched requests
+
+  Adapter ..> RequestSignature : build_request creates
+  Adapter ..> RequestRegistry : register_request
+  Adapter ..> StubRegistry : find_stubbed_request
+  Adapter ..> Response : build_stub_response creates
+```
+
+Notes:
+
+- `HttpLibAdapaterRegistry` is spelled that way in the source (missing an "t"); use that spelling when searching.
+- Subclass hooks are assigned from plain functions (e.g. `build_request = build_crul_request`), so the request/response conversion code lives in `R/adapter-{crul,httr,httr2}.R` rather than inside the class bodies.
+
+### Request matching
+
+`StubRegistry$request_stub_for()` builds a `RequestPattern` from each registered stub and asks whether it `$matches()` an incoming `RequestSignature`. A `RequestPattern` delegates to one small matcher class per part of the request. The method and URI matchers are always created; the body and headers matchers only if the stub specifies them (basic auth is converted into an `Authorization` header and handled by `HeadersPattern`).
+
+```{mermaid}
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "system-ui, -apple-system, Segoe UI, sans-serif", "fontSize": "15px", "textColor": "#1f2933", "primaryTextColor": "#1f2933", "lineColor": "#5b6770", "clusterBkg": "#f6f8fa", "clusterBorder": "#c9d1d9", "edgeLabelBackground": "#ffffff", "labelBackground": "#ffffff", "tertiaryColor": "#f6f8fa", "primaryColor": "#eaf6ee", "primaryBorderColor": "#2e7d4f", "mainBkg": "#eaf6ee", "nodeBorder": "#2e7d4f"}}}%%
+classDiagram
+  direction LR
+
+  class RequestPattern {
+    +method_pattern
+    +uri_pattern
+    +body_pattern
+    +headers_pattern
+    +matches(request_signature)
+    +to_s()
+  }
+  class MethodPattern {
+    +pattern
+    +matches(method)
+  }
+  class UriPattern {
+    +pattern
+    +add_query_params(query_params)
+    +matches(uri)
+  }
+  class BodyPattern {
+    +pattern
+    +matches(body, content_type)
+  }
+  class HeadersPattern {
+    +pattern
+    +matches(headers)
+  }
+  class RequestSignature
+  class StubRegistry
+  class RequestRegistry
+
+  RequestPattern *-- MethodPattern
+  RequestPattern *-- UriPattern
+  RequestPattern *-- BodyPattern : optional
+  RequestPattern *-- HeadersPattern : optional
+
+  StubRegistry ..> RequestPattern : creates per stub to match
+  RequestRegistry ..> RequestPattern : times_executed
+  RequestPattern ..> RequestSignature : matches
+```
+
+All of these live in `R/RequestPattern.R`. The pattern classes are also used on their own by `request_registry_filter()`.
+
+## Exported functions
+
+### Building stubs
+
+`stub_request()` is the entry point: it creates a `StubbedRequest` and registers it. `wi_th()`, `to_return()`, `to_raise()` and `to_timeout()` all take that stub (typically piped with `%>%`), validate their input, then call the same-named method on the `StubbedRequest`. Each is wrapped in `handle_stub_removal()`, which removes a half-built stub from the registry if validation fails.
+
+```{mermaid}
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "system-ui, -apple-system, Segoe UI, sans-serif", "fontSize": "15px", "textColor": "#1f2933", "primaryTextColor": "#1f2933", "lineColor": "#5b6770", "clusterBkg": "#f6f8fa", "clusterBorder": "#c9d1d9", "edgeLabelBackground": "#ffffff", "labelBackground": "#ffffff", "tertiaryColor": "#f6f8fa", "primaryColor": "#e8f1fb", "primaryBorderColor": "#2f6db5"}, "flowchart": {"curve": "basis", "padding": 12, "nodeSpacing": 40, "rankSpacing": 55}}}%%
+flowchart TD
+  pipeop(["%>%"])
+  stub_request(["stub_request"])
+  wi_th(["wi_th"])
+  to_return(["to_return"])
+  to_raise(["to_raise"])
+  to_timeout(["to_timeout"])
+  including(["including / excluding"])
+  mock_file(["mock_file"])
+  fauxpas["fauxpas HTTP<br/>error classes"]
+
+  SR[("StubRegistry")]
+  SQ["StubbedRequest"]
+  hsr["handle_stub_removal<br/>(internal)"]
+  rrs(["remove_request_stub"])
+
+  stub_request -- "StubbedRequest$new()" --> SQ
+  stub_request -- "register_stub()" --> SR
+  SR -- "holds" --> SQ
+
+  pipeop -. "chains" .-> wi_th
+  pipeop -. "chains" .-> to_return
+  pipeop -. "chains" .-> to_raise
+  pipeop -. "chains" .-> to_timeout
+
+  wi_th -- "$with()" --> SQ
+  to_return -- "$to_return()" --> SQ
+  to_raise -- "$to_raise()" --> SQ
+  to_timeout -- "$to_timeout()" --> SQ
+
+  including -- "partial query/body" --> wi_th
+  mock_file -- "body written to disk" --> to_return
+  fauxpas -- "exception classes" --> to_raise
+
+  wi_th --> hsr
+  to_return --> hsr
+  to_raise --> hsr
+  to_timeout --> hsr
+  hsr -- "on error" --> rrs
+  rrs -- "remove_request_stub()" --> SR
+
+  classDef fn fill:#e8f1fb,stroke:#2f6db5,color:#1f2933
+  classDef cls fill:#eaf6ee,stroke:#2e7d4f,color:#1f2933
+  classDef state fill:#fff4e0,stroke:#c77b0a,color:#1f2933
+  classDef ext fill:#eef0f2,stroke:#7b8794,color:#1f2933
+  class pipeop,stub_request,wi_th,to_return,to_raise,to_timeout,including,mock_file,rrs fn
+  class SQ,hsr cls
+  class SR state
+  class fauxpas ext
+```
+
+### Enabling, disabling, and the adapters
+
+`enable()`/`disable()` loop over (or pick one from) `http_lib_adapter_registry$adapters` and call `$enable()`/`$disable()` on the adapter. Those flip `webmockr_lightswitch` (read by `enabled()`) and call the client's `*_mock()` function, which installs or removes the callback that routes the client's requests to `Adapter$handle_request()`. `Adapter$disable()` also removes all stubs. `httr_mock()` and `httr2_mock()` are exported; `crul_mock()` is internal.
+
+```{mermaid}
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "system-ui, -apple-system, Segoe UI, sans-serif", "fontSize": "15px", "textColor": "#1f2933", "primaryTextColor": "#1f2933", "lineColor": "#5b6770", "clusterBkg": "#f6f8fa", "clusterBorder": "#c9d1d9", "edgeLabelBackground": "#ffffff", "labelBackground": "#ffffff", "tertiaryColor": "#f6f8fa", "primaryColor": "#e8f1fb", "primaryBorderColor": "#2f6db5"}, "flowchart": {"curve": "basis", "padding": 12, "nodeSpacing": 40, "rankSpacing": 55}}}%%
+flowchart TD
+  enable(["enable"])
+  disable(["disable"])
+  enabled(["enabled"])
+  httr_mock(["httr_mock"])
+  httr2_mock(["httr2_mock"])
+  crul_mock["crul_mock<br/>(internal)"]
+
+  adreg[("http_lib_adapter_registry")]
+  light[("webmockr_lightswitch")]
+  ad["CrulAdapter / HttrAdapter<br/>/ Httr2Adapter"]
+  SR[("webmockr_stub_registry")]
+
+  enable --> adreg
+  disable --> adreg
+  adreg -- "adapters" --> ad
+  ad -- "sets" --> light
+  enabled -- "reads" --> light
+
+  ad --> httr_mock
+  ad --> httr2_mock
+  ad --> crul_mock
+  ad -- "disable removes stubs" --> SR
+
+  httr_mock -- "set_callback" --> cb["client callback"]
+  httr2_mock -- "options" --> cb
+  crul_mock -- "options" --> cb
+  cb -- "handle_request(req)" --> ad
+
+  classDef fn fill:#e8f1fb,stroke:#2f6db5,color:#1f2933
+  classDef cls fill:#eaf6ee,stroke:#2e7d4f,color:#1f2933
+  classDef state fill:#fff4e0,stroke:#c77b0a,color:#1f2933
+  classDef ext fill:#eef0f2,stroke:#7b8794,color:#1f2933
+  class enable,disable,enabled,httr_mock,httr2_mock fn
+  class crul_mock,ad cls
+  class adreg,light,SR state
+  class cb ext
+```
+
+The adapter classes `CrulAdapter`, `HttrAdapter` and `Httr2Adapter` are themselves exported (documented together under `?Adapter`), as are the request/response conversion helpers `build_crul_response()`, `build_httr_response()`, `build_httr2_response()`, `build_httr2_request()`, plus `pluck_body()` and `webmockr_crul_fetch()`. These are exported mainly because the client-side callbacks call back into `webmockr::` at request time, and they carry the `internal` keyword in the docs.
+
+### Registries, introspection, and configuration
+
+```{mermaid}
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "system-ui, -apple-system, Segoe UI, sans-serif", "fontSize": "15px", "textColor": "#1f2933", "primaryTextColor": "#1f2933", "lineColor": "#5b6770", "clusterBkg": "#f6f8fa", "clusterBorder": "#c9d1d9", "edgeLabelBackground": "#ffffff", "labelBackground": "#ffffff", "tertiaryColor": "#f6f8fa", "primaryColor": "#e8f1fb", "primaryBorderColor": "#2f6db5"}, "flowchart": {"curve": "basis", "padding": 12, "nodeSpacing": 40, "rankSpacing": 55}}}%%
+flowchart LR
+  subgraph stubs["Stub side"]
+    stub_registry(["stub_registry"])
+    stub_registry_clear(["stub_registry_clear"])
+    remove_request_stub(["remove_request_stub"])
+    last_stub(["last_stub"])
+  end
+
+  subgraph requests["Request side"]
+    request_registry(["request_registry"])
+    request_registry_clear(["request_registry_clear"])
+    request_registry_filter(["request_registry_filter"])
+    last_request(["last_request"])
+  end
+
+  webmockr_reset(["webmockr_reset"])
+  stub_body_diff(["stub_body_diff"])
+
+  SR[("webmockr_stub_registry")]
+  RR[("webmockr_request_registry")]
+  patterns["MethodPattern, UriPattern,<br/>BodyPattern, HeadersPattern"]
+
+  stub_registry -- "returns" --> SR
+  stub_registry_clear -- "remove_all_request_stubs()" --> SR
+  remove_request_stub -- "remove_request_stub()" --> SR
+  last_stub -- "last of request_stubs" --> SR
+
+  request_registry -- "returns" --> RR
+  request_registry_clear -- "reset()" --> RR
+  last_request -- "last of request_signatures" --> RR
+  request_registry_filter -- "reads" --> RR
+  request_registry_filter -- "filters with" --> patterns
+
+  webmockr_reset --> stub_registry_clear
+  webmockr_reset --> request_registry_clear
+
+  stub_body_diff -- "default arg" --> last_stub
+  stub_body_diff -- "default arg" --> last_request
+
+  classDef fn fill:#e8f1fb,stroke:#2f6db5,color:#1f2933
+  classDef cls fill:#eaf6ee,stroke:#2e7d4f,color:#1f2933
+  classDef state fill:#fff4e0,stroke:#c77b0a,color:#1f2933
+  classDef ext fill:#eef0f2,stroke:#7b8794,color:#1f2933
+  class stub_registry,stub_registry_clear,remove_request_stub,last_stub,request_registry,request_registry_clear,request_registry_filter,last_request,webmockr_reset,stub_body_diff fn
+  class SR,RR state
+  class patterns cls
+  style stubs fill:#f6f8fa,stroke:#c9d1d9,color:#1f2933
+  style requests fill:#f6f8fa,stroke:#c9d1d9,color:#1f2933
+```
+
+Configuration is a separate, small corner. All settings live in the `webmockr_conf_env` environment, which `Adapter$handle_request()` consults when a request has no matching stub.
+
+```{mermaid}
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "system-ui, -apple-system, Segoe UI, sans-serif", "fontSize": "15px", "textColor": "#1f2933", "primaryTextColor": "#1f2933", "lineColor": "#5b6770", "clusterBkg": "#f6f8fa", "clusterBorder": "#c9d1d9", "edgeLabelBackground": "#ffffff", "labelBackground": "#ffffff", "tertiaryColor": "#f6f8fa", "primaryColor": "#e8f1fb", "primaryBorderColor": "#2f6db5"}, "flowchart": {"curve": "basis", "padding": 12, "nodeSpacing": 40, "rankSpacing": 55}}}%%
+flowchart LR
+  configure(["webmockr_configure"])
+  reset(["webmockr_configure_reset"])
+  configuration(["webmockr_configuration"])
+  allow(["webmockr_allow_net_connect"])
+  disallow(["webmockr_disable_net_connect"])
+  allowed(["webmockr_net_connect_allowed"])
+
+  conf[("webmockr_conf_env")]
+  handle["Adapter$handle_request"]
+
+  configure -- "assign" --> conf
+  reset -- "calls with defaults" --> configure
+  configuration -- "reads" --> conf
+  allow -- "allow_net_connect = TRUE" --> conf
+  disallow -- "allow_net_connect = FALSE, allow = ..." --> conf
+  allowed -- "reads" --> conf
+  handle -- "net connect allowed?" --> allowed
+  handle -- "show_stubbing_instructions,<br/>show_body_diff" --> conf
+
+  classDef fn fill:#e8f1fb,stroke:#2f6db5,color:#1f2933
+  classDef cls fill:#eaf6ee,stroke:#2e7d4f,color:#1f2933
+  classDef state fill:#fff4e0,stroke:#c77b0a,color:#1f2933
+  classDef ext fill:#eef0f2,stroke:#7b8794,color:#1f2933
+  class configure,reset,configuration,allow,disallow,allowed fn
+  class conf state
+  class handle cls
+```
+
+## Life of a request
+
+This is what happens when user code makes an HTTP request while `webmockr` is enabled. The core logic is `Adapter$handle_request()` in `R/adapter.R`.
+
+```{mermaid}
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "system-ui, -apple-system, Segoe UI, sans-serif", "fontSize": "15px", "textColor": "#1f2933", "primaryTextColor": "#1f2933", "lineColor": "#5b6770", "clusterBkg": "#f6f8fa", "clusterBorder": "#c9d1d9", "edgeLabelBackground": "#ffffff", "labelBackground": "#ffffff", "tertiaryColor": "#f6f8fa", "primaryColor": "#eaf6ee", "primaryBorderColor": "#2e7d4f", "actorBkg": "#eaf6ee", "actorBorder": "#2e7d4f", "actorTextColor": "#1f2933", "signalColor": "#5b6770", "signalTextColor": "#1f2933", "noteBkgColor": "#fff4e0", "noteBorderColor": "#c77b0a", "labelBoxBkgColor": "#e8f1fb", "labelBoxBorderColor": "#2f6db5", "labelTextColor": "#1f2933", "loopTextColor": "#1f2933", "activationBkgColor": "#e8f1fb", "sequenceNumberColor": "#ffffff"}, "sequence": {"wrap": false, "width": 150, "height": 44, "actorMargin": 24, "messageMargin": 30, "mirrorActors": false, "diagramMarginX": 10, "useMaxWidth": true}}}%%
+sequenceDiagram
+  autonumber
+  participant U as User code
+  participant CB as Client callback
+  participant A as XxxAdapter
+  participant RS as RequestSignature
+  participant RR as RequestRegistry
+  participant SR as StubRegistry
+  participant RP as RequestPattern
+  participant SQ as StubbedRequest
+  participant R as Response
+  participant N as Real network
+
+  U->>CB: make request (crul, httr, httr2)
+  CB->>A: handle_request(req)
+  A->>RS: build_request(req)
+  A->>RR: register_request(signature)
+  A->>SR: is_registered(signature)
+  SR->>RP: new(stub)$matches(signature)
+
+  alt a stub matches
+    A->>SR: find_stubbed_request(signature)
+    SR->>SQ: counter put(signature)
+    SR-->>A: matching StubbedRequest
+    A->>R: build_stub_response(stub)
+    A->>A: build_response(req, resp)
+    A->>A: add_response_sequences(stub, resp)
+    A-->>U: stubbed response (or timeout / error)
+  else no stub, but net connect allowed
+    A->>A: mock(on = FALSE)
+    A->>N: fetch_request(req)
+    N-->>A: real response
+    A->>A: mock(on = TRUE)
+    A-->>U: real response
+  else no stub, net connect not allowed
+    A-->>U: error with stubbing instructions
+  end
+```
+
+## Where to look
+
+| If you want to change...                                | Look in                                                      |
+| ------------------------------------------------------- | ------------------------------------------------------------ |
+| What `stub_request()` / `wi_th()` / `to_return()` accept | `R/stub_request.R`, `R/wi_th.R`, `R/to_return.R`, `R/to_raise.R`, `R/to_timeout.R`, `R/StubbedRequest.R` |
+| How requests are matched to stubs                       | `R/RequestPattern.R`, `R/StubRegistry.R` (`request_stub_for()`) |
+| The flow of an intercepted request                      | `R/adapter.R` (`handle_request()`)                           |
+| Support for a specific HTTP client                      | `R/adapter-crul.R`, `R/adapter-httr.R`, `R/adapter-httr2.R`  |
+| Adding a new HTTP client                                | A new `R/adapter-<client>.R` subclassing `Adapter`, registered in `R/onload.R`, and handled in `R/flipswitch.R` and `Adapter$enable()`/`disable()` |
+| How requests are recorded and counted                   | `R/RequestRegistry.R`, `R/request_registry.R`, `R/request_registry_filter.R` |
+| Request and response objects                            | `R/RequestSignature.R`, `R/Response.R`                       |
+| Enable/disable behavior                                 | `R/flipswitch.R`, `R/HttpLibAdapterRegistry.R`               |
+| Configuration and net-connect rules                     | `R/webmockr-opts.R`                                          |
+| Cleanup of broken stubs after errors                    | `R/error-handling.R`                                         |

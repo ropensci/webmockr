@@ -1,10 +1,6 @@
 ---
-title: "How webmockr works"
-output: rmarkdown::html_vignette
-vignette: >
-  %\VignetteIndexEntry{How webmockr works}
-  %\VignetteEngine{knitr::rmarkdown}
-  %\VignetteEncoding{UTF-8}
+title: "How webmockr works - basics"
+format: html
 ---
 
 The very very short version is: `webmockr` helps you stub HTTP requests so you 

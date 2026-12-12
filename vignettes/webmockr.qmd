@@ -1,9 +1,8 @@
 ---
 title: "Getting Started"
-output: rmarkdown::html_vignette
 vignette: >
   %\VignetteIndexEntry{Getting Started}
-  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEngine{quarto::html}
   %\VignetteEncoding{UTF-8}
 ---
 
@@ -42,7 +41,8 @@ expect_equal(z$status_code, 200)
 expect_equal(z$parse("UTF-8"), "success!")
 ```
 
-```{r echo=FALSE}
+```{r}
+#| echo: false
 stub_registry_clear()
 ```
 
@@ -102,7 +102,8 @@ x$get('get', query = list(hello = "world"))
 
 ### Stubbing requests and set expectation of a timeout
 
-```{r error=TRUE}
+```{r}
+#| error: true
 stub_request("post", "https://httpbin.org/post") %>% to_timeout()
 x <- HttpClient$new(url = "https://httpbin.org")
 x$post('post')
@@ -110,7 +111,8 @@ x$post('post')
 
 ### Stubbing requests and set HTTP error expectation
 
-```{r error=TRUE}
+```{r}
+#| error: true
 library(fauxpas)
 stub_request("get", "https://httpbin.org/get?a=b") %>% to_raise(HTTPBadRequest)
 x <- HttpClient$new(url = "https://httpbin.org")
@@ -127,7 +129,8 @@ library(httr)
 httr_mock()
 ```
 
-```{r eval=FALSE}
+```{r}
+#| eval: false
 # no stub found
 GET("https://httpbin.org/get")
 #> Error: Real HTTP connections are disabled.
@@ -162,7 +165,8 @@ stub_request('get', uri = 'https://httpbin.org/get') %>%
 now returns mocked response
 
 
-```{r eval=FALSE} 
+```{r}
+#| eval: false
 (res <- GET("https://httpbin.org/get"))
 res$status_code
 #> [1] 418
@@ -173,7 +177,8 @@ res$headers
 
 ## httr2 integration
 
-```{r message=FALSE}
+```{r}
+#| message: false
 library(webmockr)
 library(httr2)
 
@@ -181,7 +186,8 @@ library(httr2)
 enable()
 ```
 
-```{r eval=FALSE}
+```{r}
+#| eval: false
 # no stub found
 req <- request("https://hb.opencpu.org/get")
 req_perform(req)
@@ -209,7 +215,8 @@ stub_request('get', uri = 'https://hb.opencpu.org/get') %>%
 now returns mocked response
 
 
-```{r eval=FALSE} 
+```{r}
+#| eval: false
 req <- request("https://hb.opencpu.org/get")
 res <- req_perform(req)
 res
@@ -224,7 +231,8 @@ res$headers
 
 Write to a file before mocked request
 
-```{r echo=FALSE}
+```{r}
+#| echo: false
 stub_registry_clear()
 request_registry_clear()
 ```
@@ -265,7 +273,8 @@ Writing to disk is supported in `crul`, `httr`, and `httr2`
 
 e.g., many redirects, then a final successful request
 
-```{r eval=FALSE}
+```{r}
+#| eval: false
 webmockr::enable()
 library(crul)
 library(fauxpas)

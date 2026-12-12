@@ -48,5 +48,5 @@ articles:
   - title: The details
     navbar: ~
     contents:
-      - articles/how-webmockr-works
-      - articles/internal-classes
+      - articles/how-webmockr-works-basics
+      - articles/how-webmockr-works-details

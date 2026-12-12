@@ -25,3 +25,6 @@ air.toml
 .posit
 ^_pkgdown\.yml$
 ^pkgdown$
+^vignettes/\.quarto$
+^vignettes/articles$
+^vignettes/.*_files$
