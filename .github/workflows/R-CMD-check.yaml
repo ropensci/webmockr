@@ -31,7 +31,9 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::rcmdcheck
+          # local::. installs webmockr itself so Quarto vignettes can
+          # library(webmockr) on Windows, see quarto-dev/quarto-r#217
+          extra-packages: any::rcmdcheck, local::.
           needs: check
       
       - name: temporary fix, need dev crul
