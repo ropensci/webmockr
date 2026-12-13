@@ -1,9 +1,9 @@
 test_that("request_registry_filter returns all requests when no filters", {
-  enable()
+  enable(quiet = TRUE)
   stub_request("any", uri_regex = ".+")
 
   # Make some test requests
-  library(httr)
+  library(httr, warn.conflicts = FALSE)
   GET("http://example.com")
   POST("https://httpbin.org/post", body = list(name = "test"))
 
@@ -12,15 +12,15 @@ test_that("request_registry_filter returns all requests when no filters", {
   expect_type(result, "list")
   expect_gte(length(result), 2)
 
-  disable()
+  disable(quiet = TRUE)
   request_registry_clear()
 })
 
 test_that("request_registry_filter filters by method correctly", {
-  enable()
+  enable(quiet = TRUE)
   stub_request("any", uri_regex = ".+")
 
-  library(httr)
+  library(httr, warn.conflicts = FALSE)
   GET("http://example.com")
   GET("http://stuff.com")
   POST("https://httpbin.org/post", body = list(name = "test"))
@@ -52,15 +52,15 @@ test_that("request_registry_filter filters by method correctly", {
     logical(1)
   )))
 
-  disable()
+  disable(quiet = TRUE)
   request_registry_clear()
 })
 
 test_that("request_registry_filter filters by URL correctly", {
-  enable()
+  enable(quiet = TRUE)
   stub_request("any", uri_regex = ".+")
 
-  library(httr)
+  library(httr, warn.conflicts = FALSE)
   GET("http://example.com")
   GET("https://httpbin.org/get")
   POST("https://httpbin.org/post", body = list(name = "test"))
@@ -85,15 +85,15 @@ test_that("request_registry_filter filters by URL correctly", {
     logical(1)
   )))
 
-  disable()
+  disable(quiet = TRUE)
   request_registry_clear()
 })
 
 test_that("request_registry_filter filters by body correctly", {
-  enable()
+  enable(quiet = TRUE)
   stub_request("any", uri_regex = ".+")
 
-  library(httr)
+  library(httr, warn.conflicts = FALSE)
   POST("https://httpbin.org/post", body = list(fruit = "apple"))
   POST("https://httpbin.org/post", body = list(fruit = "banana"))
   POST("https://httpbin.org/post", body = list(cheese = "swiss"))
@@ -109,15 +109,15 @@ test_that("request_registry_filter filters by body correctly", {
   empty_results <- request_registry_filter(body = list(vegetable = "carrot"))
   expect_length(empty_results, 0)
 
-  disable()
+  disable(quiet = TRUE)
   request_registry_clear()
 })
 
 test_that("request_registry_filter filters by headers correctly", {
-  enable()
+  enable(quiet = TRUE)
   stub_request("any", uri_regex = ".+")
 
-  library(httr)
+  library(httr, warn.conflicts = FALSE)
   GET("https://httpbin.org/get")
   GET("https://httpbin.org/get", add_headers(Accept = "application/json"))
   GET("https://httpbin.org/get", add_headers(`Content-Type` = "text/plain"))
@@ -128,15 +128,15 @@ test_that("request_registry_filter filters by headers correctly", {
   )
   expect_gte(length(json_results), 1)
 
-  disable()
+  disable(quiet = TRUE)
   request_registry_clear()
 })
 
 test_that("request_registry_filter combines multiple filters correctly", {
-  enable()
+  enable(quiet = TRUE)
   stub_request("any", uri_regex = ".+")
 
-  library(httr)
+  library(httr, warn.conflicts = FALSE)
   GET("http://example.com")
   POST("https://httpbin.org/post", body = list(name = "test"))
   POST("http://example.com", body = list(name = "test"))
@@ -156,7 +156,7 @@ test_that("request_registry_filter combines multiple filters correctly", {
     logical(1)
   )))
 
-  disable()
+  disable(quiet = TRUE)
   request_registry_clear()
 })
 
@@ -174,10 +174,10 @@ test_that("request_registry_filter validates input parameters", {
 })
 
 test_that("request_registry_filter returns correct structure", {
-  enable()
+  enable(quiet = TRUE)
   stub_request("any", uri_regex = ".+")
 
-  library(httr)
+  library(httr, warn.conflicts = FALSE)
   GET("http://example.com")
 
   result <- request_registry_filter()
@@ -193,15 +193,15 @@ test_that("request_registry_filter returns correct structure", {
   expect_true("uri" %in% names(first_result))
   expect_true("request" %in% names(first_result))
 
-  disable()
+  disable(quiet = TRUE)
   request_registry_clear()
 })
 
 test_that("convert_registry_to_list works correctly", {
-  enable()
+  enable(quiet = TRUE)
   stub_request("any", uri_regex = ".+")
 
-  library(httr)
+  library(httr, warn.conflicts = FALSE)
   GET("http://example.com")
 
   result <- convert_registry_to_list()
@@ -214,7 +214,7 @@ test_that("convert_registry_to_list works correctly", {
   expect_true("request" %in% names(first_result))
   expect_false("sig" %in% names(first_result))
 
-  disable()
+  disable(quiet = TRUE)
   request_registry_clear()
 })
 

@@ -3,7 +3,7 @@ enable(quiet = TRUE)
 test_that("Write to a file before mocked request: crul", {
   skip_on_cran()
 
-  library(crul)
+  library(crul, warn.conflicts = FALSE)
   ## make a temp file
   f <- tempfile(fileext = ".json")
   ## write something to the file
@@ -28,7 +28,7 @@ test_that("Write to a file before mocked request: crul", {
 test_that("Write to a file before mocked request: httr", {
   skip_on_cran()
 
-  library(httr)
+  library(httr, warn.conflicts = FALSE)
   ## make a temp file
   f <- tempfile(fileext = ".json")
   ## write something to the file
@@ -59,7 +59,7 @@ test_that("Write to a file before mocked request: httr2", {
   skip_on_cran()
   skip_if_not_installed("httr2")
 
-  library(httr2)
+  library(httr2, warn.conflicts = FALSE)
   ## make a temp file
   f <- tempfile(fileext = ".json")
   ## write something to the file
@@ -88,7 +88,7 @@ test_that("Write to a file before mocked request: httr2", {
 test_that("Use mock_file to have webmockr handle file and contents: crul", {
   skip_on_cran()
 
-  library(crul)
+  library(crul, warn.conflicts = FALSE)
   ## make a temp file
   f <- tempfile(fileext = ".json")
   ## make the stub
@@ -110,7 +110,7 @@ test_that("Use mock_file to have webmockr handle file and contents: crul", {
 test_that("Use mock_file to have webmockr handle file and contents: httr", {
   skip_on_cran()
 
-  library(httr)
+  library(httr, warn.conflicts = FALSE)
   ## make a temp file
   f <- tempfile(fileext = ".json")
   ## make the stub
@@ -136,7 +136,7 @@ test_that("Use mock_file to have webmockr handle file and contents: httr2", {
   skip_on_cran()
   skip_if_not_installed("httr2")
 
-  library(httr2)
+  library(httr2, warn.conflicts = FALSE)
   ## make a temp file
   f <- tempfile(fileext = ".json")
   ## make the stub

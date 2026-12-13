@@ -32,7 +32,7 @@ test_that("auth handling: httr", {
 disable(quiet = TRUE)
 stub_registry()$remove_all_request_stubs()
 skip_if_not_installed("crul")
-library("crul")
+suppressPackageStartupMessages(library("crul", warn.conflicts = FALSE))
 enable("crul", quiet = TRUE)
 
 test_that("auth handling: crul", {

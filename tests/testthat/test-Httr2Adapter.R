@@ -1,5 +1,5 @@
 skip_if_not_installed("httr2")
-library("httr2")
+suppressPackageStartupMessages(library("httr2", warn.conflicts = FALSE))
 
 aa <- Httr2Adapter$new()
 

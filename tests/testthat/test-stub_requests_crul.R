@@ -2,8 +2,8 @@ test_that("stub_request works well: get requests", {
   skip_on_cran()
   library(crul, warn.conflicts = FALSE)
   stub_registry_clear()
-  enable(adapter = "crul")
-  withr::defer(disable(adapter = "crul"))
+  enable(adapter = "crul", quiet = TRUE)
+  withr::defer(disable(adapter = "crul", quiet = TRUE))
 
   # before any stubs made
   ## 0 stubs
@@ -79,8 +79,8 @@ test_that("stub_request works well: post requests", {
   skip_on_cran()
   library(crul, warn.conflicts = FALSE)
   stub_registry_clear()
-  enable(adapter = "crul")
-  withr::defer(disable(adapter = "crul"))
+  enable(adapter = "crul", quiet = TRUE)
+  withr::defer(disable(adapter = "crul", quiet = TRUE))
 
   # before any stubs made
   ## 0 stubs
