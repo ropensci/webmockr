@@ -228,3 +228,63 @@ test_that("query_mapper", {
   expect_equal(query_mapper("aaa"), "aaa")
   expect_equal(query_mapper(mtcars), mtcars)
 })
+
+test_that("query_mapper: query strings", {
+  # not query strings: returned as is
+  expect_equal(query_mapper(""), "")
+  expect_equal(query_mapper(NA_character_), NA_character_)
+  expect_equal(query_mapper(c("a=1", "b=2")), c("a=1", "b=2"))
+
+  expect_equal(
+    query_mapper("one=1&two=2&three=3"),
+    list(one = "1", two = "2", three = "3")
+  )
+  # url decoding, + is a space, values can contain =, empty pieces dropped
+  expect_equal(
+    query_mapper("a=two%20words&b=x+y&c=1%3D2&d=e=f&&"),
+    list(a = "two words", b = "x y", c = "1=2", d = "e=f")
+  )
+  expect_equal(query_mapper("a%20b=1"), list("a b" = "1"))
+  # key without a value
+  expect_equal(query_mapper("a=&b"), list(a = "", b = ""))
+  # nested keys
+  expect_equal(
+    query_mapper("one[two][three]=four&one[two][five]=six&x=1"),
+    list(one = list(two = list(three = "four", five = "six")), x = "1")
+  )
+  expect_equal(query_mapper("one%5Btwo%5D=3"), list(one = list(two = "3")))
+  # arrays: [] and repeated keys
+  expect_equal(
+    query_mapper("a[]=1&a[]=2&b[c][]=3&b[c][]=4"),
+    list(a = c("1", "2"), b = list(c = c("3", "4")))
+  )
+  expect_equal(query_mapper("a=1&a=2"), list(a = c("1", "2")))
+  # integer keys are collapsed to an unnamed list, in numeric order
+  expect_equal(
+    query_mapper("a[1]=y&a[0]=x&a[10]=z"),
+    list(a = list("x", "y", "z"))
+  )
+  # a nested key wins over a plain value in the way
+  expect_equal(query_mapper("x=5&x[a]=1"), list(x = list(a = "1")))
+  # keys that aren't subscripts are kept as is
+  expect_equal(query_mapper("[a]=1"), list("[a]" = "1"))
+})
+
+test_that("BodyPattern: url-encoded string body vs list pattern", {
+  ct <- "application/x-www-form-urlencoded"
+  bp <- BodyPattern$new(list(a = "1", b = "two words"))
+  expect_true(bp$matches("a=1&b=two%20words", ct))
+  # order of names doesn't matter
+  expect_true(bp$matches("b=two+words&a=1", ct))
+  expect_false(bp$matches("a=1&b=three", ct))
+  expect_false(bp$matches("a=1", ct))
+  expect_false(bp$matches("not a query", ct))
+  # numbers in the pattern
+  expect_true(BodyPattern$new(list(a = 1))$matches("a=1", ct))
+  # nested
+  bp <- BodyPattern$new(list(a = list(b = "1"), c = c("x", "y")))
+  expect_true(bp$matches("a[b]=1&c=x&c=y", ct))
+  # partial
+  bp <- BodyPattern$new(including(list(a = "1")))
+  expect_true(bp$matches("a=1&b=2", ct))
+})

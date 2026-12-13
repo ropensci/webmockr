@@ -284,10 +284,13 @@ BodyPattern <- R6::R6Class(
           # put it in the same normalized form as the parsed xml body
           pattern <- normalize_xml_list(pattern)
         }
-        private$matching_hashes(
-          pattern,
-          private$body_as_hash(body, content_type)
-        )
+        body <- private$body_as_hash(body, content_type)
+        if (private$body_format(content_type) != "xml") {
+          # like hashes in WebMock, the order of names doesn't matter
+          pattern <- sort_by_names(pattern)
+          body <- sort_by_names(body)
+        }
+        private$matching_hashes(pattern, body)
       } else if (is_xml_string(self$pattern) && is_xml_string(body)) {
         private$matches_xml(body)
       } else {
@@ -428,6 +431,20 @@ BODY_FORMATS <- list(
   "text/yaml" = "yaml",
   "text/plain" = "plain"
 )
+
+# sort named lists by their names, recursively; unnamed lists (arrays) keep
+# their order
+sort_by_names <- function(x) {
+  if (!is.list(x)) {
+    return(x)
+  }
+  x <- lapply(x, sort_by_names)
+  nms <- names(x)
+  if (!is.null(nms) && all(nzchar(nms))) {
+    x <- x[order(nms)]
+  }
+  x
+}
 
 # xml helpers ----------------------
 # xml2 objects hold external pointers, so two identical documents are never

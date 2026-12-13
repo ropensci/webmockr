@@ -8,6 +8,7 @@ webmockr (development version)
 * Fixed `stub_request() %>% wi_th(body = <xml_document>)`, which errored when the stub was printed or compared with other stubs (#134)
 * Gains new function `request_registry_filter()` to filter requests that have matched stubs. can be used to introspect requests made during tests, or outside of tests (#154)
 * Fix for upcoming httr2 1.4 (#155) thanks @hadley
+* Form-encoded request bodies (e.g., `httr::POST(encode = "form")`, `crul` `encode = "form"`) now match a list in `wi_th(body = )`. Previously the url-encoded string body was never converted to a list, so these requests failed to match. The order of names in a list body no longer matters (#130)
 
 webmockr 2.2.0
 ==============

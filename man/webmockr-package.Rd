@@ -48,7 +48,7 @@ Authors:
 Other contributors:
 \itemize{
   \item Aaron Wolen (\href{https://orcid.org/0000-0003-2542-2202}{ORCID}) [contributor]
-  \item rOpenSci (\href{https://ror.org/019jywm96}{ROR}) [funder]
+  \item rOpenSci (ROR: 019jywm96, \verb{https://ror.org/019jywm96}) [funder]
 }
 
 }
