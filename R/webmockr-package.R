@@ -17,7 +17,7 @@
 "_PACKAGE"
 
 ## usethis namespace: start
-#' @importFrom cli cli_abort ansi_collapse format_error cat_line
+#' @importFrom cli cli_abort cli_alert_info cli_text ansi_collapse format_error cat_line
 #' @importFrom fauxpas HTTPRequestTimeout
 #' @importFrom R6 R6Class
 #' @importFrom rlang abort warn check_installed is_list is_function is_error

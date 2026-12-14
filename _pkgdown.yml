@@ -42,6 +42,7 @@ reference:
   - title: "Introspection"
     contents:
       - starts_with("last")
+      - request_count
       - stub_body_diff
 
 articles:
