@@ -1,0 +1,136 @@
+/* Styling for the Getting Started vignette. System fonts only, so the
+   vignette builds offline. */
+
+:root {
+  --wm-accent: #2a7ab0;
+  --wm-accent-soft: #eaf4fb;
+  --wm-ink: #1f2933;
+  --wm-muted: #5b6770;
+  --wm-border: #d8e2ea;
+}
+
+body {
+  color: var(--wm-ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.65;
+}
+
+/* Title block */
+header#title-block-header {
+  margin-bottom: 2rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 3px solid var(--wm-accent);
+}
+
+.quarto-title h1.title {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--wm-accent);
+}
+
+.quarto-title p.subtitle {
+  font-size: 1.15rem;
+  color: var(--wm-muted);
+}
+
+/* Headings */
+h2 {
+  margin-top: 3rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--wm-border);
+  font-weight: 700;
+}
+
+h3 {
+  margin-top: 2rem;
+  font-weight: 600;
+}
+
+/* Inline code and code blocks */
+code {
+  color: #a3335f;
+}
+
+pre > code,
+div.sourceCode pre code {
+  color: inherit;
+}
+
+div.sourceCode {
+  border: 1px solid var(--wm-border);
+  border-left: 4px solid var(--wm-accent);
+  border-radius: 6px;
+  background-color: #f8fafc;
+}
+
+/* Wrap long lines instead of clipping or scrolling (matters most for long
+   error messages in output) */
+div.sourceCode pre,
+div.sourceCode pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Output blocks look quieter than the code that produced them */
+div.cell-output pre {
+  border: none;
+  border-left: 4px solid var(--wm-border);
+  border-radius: 6px;
+  background-color: #fff;
+  color: var(--wm-muted);
+}
+
+/* "Big picture" step cards */
+/* Set the flex layout explicitly: pkgdown doesn't load Quarto's own CSS for
+   .columns, so without this the cards stack vertically there. */
+.columns.steps {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 1rem;
+  margin: 1.5rem 0 2rem;
+}
+
+.columns.steps > .column {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto !important; /* overrides the inline width set by pandoc */
+  margin: 0;
+  padding: 0.25rem 1.25rem 0.75rem;
+  border: 1px solid var(--wm-border);
+  border-top: 4px solid var(--wm-accent);
+  border-radius: 6px;
+  background-color: var(--wm-accent-soft);
+}
+
+.columns.steps p {
+  margin-bottom: 0;
+  font-size: 0.95rem;
+  hyphens: manual;
+}
+
+/* the bold lead line is the card title */
+.columns.steps p:first-child {
+  margin: 0.75rem 0 0.4rem;
+  color: var(--wm-accent);
+  font-size: 1.15rem;
+}
+
+/* Callouts */
+.callout {
+  border-radius: 6px;
+}
+
+
+/* Tables of contents */
+#TOC {
+  font-size: 0.9rem;
+}
+
+/* Only stack the step cards on phone-sized screens */
+@media (max-width: 575px) {
+  .columns.steps {
+    flex-direction: column;
+  }
+}

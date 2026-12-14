@@ -1,303 +1,429 @@
 ---
-title: "Getting Started"
+title: "Getting Started with webmockr"
+subtitle: "Stub HTTP requests and set expectations on them, in tests or out"
 vignette: >
   %\VignetteIndexEntry{Getting Started}
   %\VignetteEngine{quarto::html}
   %\VignetteEncoding{UTF-8}
+format:
+  html:
+    theme: cerulean
+    css: webmockr.css
+    toc: true
+    toc-depth: 2
+    toc-title: "On this page"
+    code-copy: false
+    code-overflow: wrap
+    highlight-style: github
+    anchor-sections: true
+    smooth-scroll: true
+    embed-resources: true
+execute:
+  message: false
+  warning: false
+knitr:
+  opts_chunk:
+    comment: "#>"
+    collapse: true
 ---
 
-Load webmockr
+`webmockr` lets you **stub HTTP requests** so your code never has to touch the
+network. You describe the request you expect, and what it should return.
+When your code makes a matching request, `webmockr` intercepts it
+and hands back the response you described.
 
-```{r}
-library(webmockr)
-```
+You can use it inside a test suite, or in any script where you want to avoid real
+requests. The examples here use [httr2](https://httr2.r-lib.org/), but
+[crul](https://docs.ropensci.org/crul/) and [httr](https://httr.r-lib.org/) work
+the same way: the stubs you write don't change, only the code making the request does.
+(`crul` can also make async requests, and `webmockr` mocks those too.)
 
-Enable webmockr
+::: {.callout-note}
+## Never hits the network
 
-```{r}
-webmockr::enable()
-```
+Every request in this vignette is stubbed, so it builds with no internet
+connection. The URLs are real-looking, but nothing is ever sent to them.
+:::
 
+## The big picture
 
-## Inside a test framework
+::: {.columns .steps}
 
-```{r}
-library(crul)
-library(testthat)
+::: {.column width="33%"}
+**1. Enable**
 
-# make a stub
-stub_request("get", "https://httpbin.org/get") %>%
-  to_return(body = "success!", status = 200)
+Turn `webmockr` on so it intercepts requests from your HTTP client.
+:::
 
-# check that it's in the stub registry
-stub_registry()
+::: {.column width="33%"}
+**2. Stub**
 
-# make the request
-z <- crul::HttpClient$new(url = "https://httpbin.org")$get("get")
+Describe the request to match, and the response to give back.
+:::
 
-# run tests (nothing returned means it passed)
-expect_is(z, "HttpResponse")
-expect_equal(z$status_code, 200)
-expect_equal(z$parse("UTF-8"), "success!")
-```
+::: {.column width="33%"}
+**3. Request**
 
-```{r}
-#| echo: false
-stub_registry_clear()
-```
+Run your code as normal. Matching requests get your stubbed response.
+:::
 
+:::
 
-## Outside a test framework
+## Quick start
 
-```{r}
-library(crul)
-```
-
-### Stubbed request based on uri only and with the default response
-
-```{r}
-stub_request("get", "https://httpbin.org/get")
-```
-
-```{r}
-x <- HttpClient$new(url = "https://httpbin.org")
-x$get('get')
-```
-
-set return objects
-
-```{r}
-stub_request("get", "https://httpbin.org/get") %>%
-  wi_th(
-    query = list(hello = "world")
-  ) %>%
-  to_return(status = 418)
-```
-
-```{r}
-x$get('get', query = list(hello = "world"))
-```
-
-### Stubbing requests based on method, uri and query params
-
-```{r}
-stub_request("get", "https://httpbin.org/get") %>%
-  wi_th(
-    query = list(hello = "world"),
-    headers = list(
-      'User-Agent' = 'libcurl/7.51.0 r-curl/2.6 crul/0.3.6',
-      'Accept-Encoding' = "gzip, deflate"
-    )
-  )
-```
-
-```{r}
-stub_registry()
-```
-
-```{r}
-x <- HttpClient$new(url = "https://httpbin.org")
-x$get('get', query = list(hello = "world"))
-```
-
-### Stubbing requests and set expectation of a timeout
-
-```{r}
-#| error: true
-stub_request("post", "https://httpbin.org/post") %>% to_timeout()
-x <- HttpClient$new(url = "https://httpbin.org")
-x$post('post')
-```
-
-### Stubbing requests and set HTTP error expectation
-
-```{r}
-#| error: true
-library(fauxpas)
-stub_request("get", "https://httpbin.org/get?a=b") %>% to_raise(HTTPBadRequest)
-x <- HttpClient$new(url = "https://httpbin.org")
-x$get('get', query = list(a = "b"))
-```
-
-## httr integration
-
-```{r}
-library(webmockr)
-library(httr)
-
-# turn on httr mocking
-httr_mock()
-```
+Install `webmockr` from CRAN, or the development version from GitHub:
 
 ```{r}
 #| eval: false
-# no stub found
-GET("https://httpbin.org/get")
-#> Error: Real HTTP connections are disabled.
-#> Unregistered request:
-#>   GET https://httpbin.org/get   with headers {Accept: application/json, text/xml, application/xml, */*}
-#>
-#> You can stub this request with the following snippet:
-#>
-#>    stub_request('get', uri = 'https://httpbin.org/get') %>%
-#>      wi_th(
-#>        headers = list('Accept' = 'application/json, text/xml, application/xml, */*')
-#>      )
-#> ============================================================
+install.packages("webmockr")
+
+# development version
+# install.packages("pak")
+pak::pak("ropensci/webmockr")
 ```
 
-make a stub
+Load the packages and turn mocking on:
 
 ```{r}
-stub_request('get', uri = 'https://httpbin.org/get') %>%
-  wi_th(
-    headers = list(
-      'Accept' = 'application/json, text/xml, application/xml, */*'
-    )
-  ) %>%
-  to_return(
-    status = 418,
-    body = "I'm a teapot!!!",
-    headers = list(im_a = "teapot")
-  )
-```
-
-now returns mocked response
-
-
-```{r}
-#| eval: false
-(res <- GET("https://httpbin.org/get"))
-res$status_code
-#> [1] 418
-res$headers
-#> $im_a
-#> [1] "teapot"
-```
-
-## httr2 integration
-
-```{r}
-#| message: false
-library(webmockr)
 library(httr2)
+library(webmockr)
 
-# turn on httr2 mocking
 enable()
 ```
 
+`enable()` turns on mocking for every supported client you have installed. Nothing
+is intercepted until you call it, and `disable()` turns it off again.
+
+Create a stub with `stub_request()`, then say what to return with `to_return()`:
+
 ```{r}
-#| eval: false
-# no stub found
-req <- request("https://hb.opencpu.org/get")
-req_perform(req)
-#> Error: Real HTTP connections are disabled.
-#> Unregistered request:
-#>   GET https://hb.opencpu.org/get
-#>
-#> You can stub this request with the following snippet:
-#>
-#>    stub_request('get', uri = 'https://hb.opencpu.org/get')
-#> ============================================================
+stub <- stub_request("get", "https://hb.cran.dev/get") %>%
+  to_return(status = 200, body = "success!")
+
+# print the stub to see how webmockr understands it
+stub
 ```
 
-make a stub
+`webmockr` re-exports the magrittr pipe (`%>%`), and the examples here use it to build
+up stubs step by step.
+
+Now make the request as you normally would:
 
 ```{r}
-stub_request('get', uri = 'https://hb.opencpu.org/get') %>%
+res <- request("https://hb.cran.dev/get") %>%
+  req_perform()
+
+resp_status(res)
+resp_body_string(res)
+```
+
+That's it: a response with the status and body you asked for, and no real request.
+
+## Describing what to match
+
+A stub always needs an HTTP method and a URI. Add `wi_th()` to narrow what it
+matches, and the request must match **all** the conditions you give.
+
+```{r}
+#| echo: false
+webmockr_reset()
+```
+
+### Query parameters, headers and bodies
+
+```{r}
+#| output: false
+# query parameters
+stub_request("get", "https://hb.cran.dev/get") %>%
+  wi_th(query = list(hello = "world")) %>%
+  to_return(body = "matched the query")
+
+# headers
+stub_request("get", "https://hb.cran.dev/headers") %>%
+  wi_th(headers = list("Accept" = "application/json")) %>%
+  to_return(body = "matched the header")
+
+# a request body
+stub_request("post", "https://hb.cran.dev/post") %>%
+  wi_th(body = list(name = "ada")) %>%
+  to_return(status = 201, body = '{"id": 1}')
+```
+
+```{r}
+request("https://hb.cran.dev/get") %>%
+  req_url_query(hello = "world") %>%
+  req_perform() %>%
+  resp_body_string()
+
+request("https://hb.cran.dev/headers") %>%
+  req_headers(Accept = "application/json") %>%
+  req_perform() %>%
+  resp_body_string()
+
+request("https://hb.cran.dev/post") %>%
+  req_body_json(list(name = "ada")) %>%
+  req_perform() %>%
+  resp_status()
+```
+
+Query parameters and header names are normalized, so `hello world` and
+`hello%20world` match, and so do `Content-Length` and `content_length`.
+See [How webmockr works](https://docs.ropensci.org/webmockr/articles/how-webmockr-works-basics.html)
+for the details.
+
+### Regular expressions
+
+Use `uri_regex` when the exact URI isn't known up front, e.g., when it has an ID in it:
+
+```{r}
+#| output: false
+stub_request("get", uri_regex = "hb\\.cran\\.dev/users/[0-9]+") %>%
+  to_return(body = "some user")
+```
+
+```{r}
+request("https://hb.cran.dev/users/42") %>%
+  req_perform() %>%
+  resp_body_string()
+```
+
+### Partial matching
+
+When a request has many parameters but you only care about one or two, wrap the
+bits you care about in `including()`. Use `excluding()` to require that something is
+absent.
+
+```{r}
+#| output: false
+stub_request("get", "https://hb.cran.dev/search") %>%
+  wi_th(query = including(list(q = "r"))) %>%
+  to_return(body = "found it")
+```
+
+```{r}
+# `page` isn't in the stub, but the request still matches
+request("https://hb.cran.dev/search") %>%
+  req_url_query(q = "r", page = 2) %>%
+  req_perform() %>%
+  resp_body_string()
+```
+
+## Describing the response
+
+`to_return()` sets the `status`, `body` and `headers` of the response.
+
+```{r}
+#| output: false
+stub_request("get", "https://hb.cran.dev/teapot") %>%
   to_return(
     status = 418,
-    body = "I'm a teapot!!!",
+    body = "I'm a teapot!",
     headers = list(im_a = "teapot")
   )
 ```
 
-now returns mocked response
+::: {.callout-warning}
+## `httr2` turns HTTP errors into R errors
 
+`httr2` raises an R error for 4xx and 5xx responses, and `webmockr` keeps that
+behavior. So a stub with `status = 418` gives you an error from `req_perform()`,
+just like the real thing. To get the response back instead, use `req_error()`.
+:::
 
 ```{r}
-#| eval: false
-req <- request("https://hb.opencpu.org/get")
-res <- req_perform(req)
-res
-res$status_code
-#> [1] 418
-res$headers
-#> <httr2_headers/list>
-#> im_a: teapot
+res <- request("https://hb.cran.dev/teapot") %>%
+  req_error(is_error = \(resp) FALSE) %>%
+  req_perform()
+
+resp_status(res)
+resp_header(res, "im_a")
 ```
+
+### A sequence of responses
+
+Chain several `to_return()` calls to get a different response each time the stub is
+matched. Use `times` to repeat one. This is handy for testing retries, or a run of redirects
+followed by a success.
+
+```{r}
+#| output: false
+stub_request("get", "https://hb.cran.dev/flaky") %>%
+  to_return(status = 503, times = 2) %>%
+  to_return(status = 200, body = "ok")
+```
+
+```{r}
+get_status <- function() {
+  request("https://hb.cran.dev/flaky") %>%
+    req_error(is_error = \(resp) FALSE) %>%
+    req_perform() %>%
+    resp_status()
+}
+
+# fails twice, then succeeds
+vapply(1:3, function(i) get_status(), integer(1))
+```
+
+Once a stub runs out of responses, it keeps returning the last one. The exception is
+`to_timeout()` and `to_raise()` (below): requests that fail don't repeat.
+
+### Timeouts and errors
+
+`to_timeout()` simulates a request timing out, and `to_raise()` raises an exception of
+your choosing. `to_raise()` takes [fauxpas](https://docs.ropensci.org/fauxpas/)
+HTTP error classes (or any R6 error class generator).
+
+```{r}
+#| output: false
+stub_request("get", "https://hb.cran.dev/slow") %>% to_timeout()
+```
+
+```{r}
+tryCatch(
+  request("https://hb.cran.dev/slow") %>% req_perform(),
+  error = function(e) cat(conditionMessage(e))
+)
+```
+
+```{r}
+#| output: false
+stub_request("get", "https://hb.cran.dev/bad") %>%
+  to_raise(fauxpas::HTTPBadRequest)
+```
+
+```{r}
+tryCatch(
+  request("https://hb.cran.dev/bad") %>% req_perform(),
+  error = function(e) cat(conditionMessage(e))
+)
+```
+
+## When no stub matches
+
+By default, `webmockr` doesn't allow real requests while enabled. If a request
+doesn't match any stub, you get an error that includes a snippet you can copy to
+stub it:
+
+```{r}
+webmockr_reset()
+
+tryCatch(
+  request("https://hb.cran.dev/oops") %>%
+    req_headers(Accept = "application/json") %>%
+    req_perform(),
+  error = function(e) cat(conditionMessage(e))
+)
+```
+
+If you'd like unmatched requests to go through to the real server instead, run
+`webmockr_allow_net_connect()`. Run `webmockr_disable_net_connect()` to switch back.
+Stubbed requests always get the stubbed response, even when real requests are allowed.
+See `?webmockr_configure` for finer control, e.g., allowing only localhost.
 
 ## Writing to disk
 
-Write to a file before mocked request
+When code writes a response to a file, your stub needs to do the same. `mock_file()`
+tells `webmockr` the path to write to, and what to write:
 
 ```{r}
-#| echo: false
-stub_registry_clear()
-request_registry_clear()
+webmockr_reset()
+
+path <- tempfile(fileext = ".json")
+
+stub <- stub_request("get", "https://hb.cran.dev/file") %>%
+  to_return(body = mock_file(path, '{"hello": "mars"}'))
+
+invisible(request("https://hb.cran.dev/file") %>% req_perform(path = path))
+
+readLines(path, warn = FALSE)
+```
+
+You can also point `body` at an existing file, e.g., `to_return(body = file("path/to/file.json"))`.
+Writing to disk is supported for `httr2`, `crul` and `httr`.
+See `?mock_file` and `?"mocking-disk-writing"` for more.
+
+## Looking at what happened
+
+`webmockr` keeps track of the stubs you made and the requests that came in, which you can look at
+when you want to know why a request did or didn't match.
+
+```{r}
+webmockr_reset()
+
+stub <- stub_request("get", "https://hb.cran.dev/get") %>%
+  to_return(body = "hi")
+other <- stub_request("post", "https://hb.cran.dev/post")
+
+# make the same request twice
+for (i in 1:2) {
+  request("https://hb.cran.dev/get") %>% req_perform()
+}
 ```
 
 ```{r}
-## make a temp file
-f <- tempfile(fileext = ".json")
-## write something to the file
-cat("{\"hello\":\"world\"}\n", file = f)
-readLines(f)
-## make the stub
-invisible(
-  stub_request("get", "https://httpbin.org/get") %>%
-    to_return(body = file(f))
-)
-## make a request
-out <- HttpClient$new("https://httpbin.org/get")$get(disk = f)
-readLines(file(f))
+# all the stubs
+stub_registry()
+
+# how many requests matched a stub
+request_count(stub, quiet = TRUE)
+request_counts(quiet = TRUE)$count
+
+# every request that was made
+request_registry()
+
+# the most recent request
+webmockr::last_request()
 ```
 
-OR - you can use `mock_file()` to have `webmockr` handle file and contents
+`request_registry_filter()` filters the requests by method, URL, body or headers,
+and `last_stub()` gives you the most recent stub. (`httr2` also has a `last_request()`,
+so it's safest to write `webmockr::last_request()` when you've loaded both.)
+
+When you want a clean slate, `stub_registry_clear()` and `request_registry_clear()`
+empty each registry, and `webmockr_reset()` does both.
+
+## Inside a test framework
+
+`webmockr` is made for tests. A test creates its stubs, runs the code under test, and
+checks the result. Here is a test using `testthat`:
 
 ```{r}
-g <- tempfile(fileext = ".json")
-## make the stub
-invisible(
-  stub_request("get", "https://httpbin.org/get") %>%
-    to_return(body = mock_file(g, "{\"hello\":\"mars\"}\n"))
-)
-## make a request
-out <- crul::HttpClient$new("https://httpbin.org/get")$get(disk = g)
-readLines(out$content)
+library(testthat)
+
+test_that("the API client returns the user's name", {
+  withr::defer(webmockr_reset())
+
+  stub <- stub_request("get", "https://hb.cran.dev/users/1") %>%
+    to_return(
+      body = '{"name": "ada"}',
+      headers = list("Content-Type" = "application/json")
+    )
+
+  res <- request("https://hb.cran.dev/users/1") %>% req_perform()
+
+  expect_s3_class(res, "httr2_response")
+  expect_equal(resp_status(res), 200)
+  expect_equal(resp_body_json(res)$name, "ada")
+})
 ```
 
-Writing to disk is supported in `crul`, `httr`, and `httr2`
+Some tips for a whole test suite:
 
-## Many requests in a row
+- Call `enable()` once, in `tests/testthat/setup.R` (or a helper file), and
+  undo it with `withr::defer(disable(), teardown_env())`.
+- Call `webmockr_reset()` at the end of each test, as above, so stubs and
+  request counts don't leak from one test to the next.
+- Use `request_count()` to assert that a request was made (or wasn't) the number of
+  times you expect.
 
-e.g., many redirects, then a final successful request
+## Where to next
 
-```{r}
-#| eval: false
-webmockr::enable()
-library(crul)
-library(fauxpas)
-
-z <- stub_request("get", "https://httpbin.org/get")
-to_return(z, status = 200, body = "foobar", headers = list(a = 5))
-to_return(z, status = 200, body = "bears", headers = list(b = 6))
-to_raise(z, HTTPBadRequest)
-z
-
-con <- crul::HttpClient$new(url = "https://httpbin.org")
-# the first to_return()
-first <- con$get("get")
-first
-first$parse("UTF-8")
-# the second to_return()
-second <- con$get("get")
-second
-second$parse("UTF-8")
-# the third to_return() - fails as specified
-third <- con$get("get")
-```
-
-Note that subsequent requests past the number of responses given with `to_return()`/etc.
-simply gives the last response you specified. Although if you set a `to_timeout` or 
-`to_raise` this feature won't happen since you fail out.
+- The reference docs, starting with `?stub_request`, cover every option.
+- [How webmockr works](https://docs.ropensci.org/webmockr/articles/how-webmockr-works-basics.html)
+  explains the ideas behind matching, and
+  [the details](https://docs.ropensci.org/webmockr/articles/how-webmockr-works-details.html)
+  maps the code for contributors.
+- The [HTTP testing book](https://books.ropensci.org/http-testing/) covers `webmockr`
+  alongside [vcr](https://docs.ropensci.org/vcr/), which records real responses
+  and replays them in later runs.
+- Found a bug, or have an idea? [Open an issue](https://github.com/ropensci/webmockr/issues).
