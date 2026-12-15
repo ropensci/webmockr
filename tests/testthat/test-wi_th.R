@@ -109,6 +109,14 @@ test_that("wi_th fails well", {
   )
 })
 
+test_that("wi_th can not have duplicated names", {
+  zzz <- stub_request("get", hb("/get"))
+  expect_error(
+    sw(wi_th(zzz, query = list(a = 5), query = list(b = 6))),
+    "can not have duplicated names"
+  )
+})
+
 test_that("wi_th .list works", {
   req <- stub_request("post", hb("/post"))
   expect_equal(

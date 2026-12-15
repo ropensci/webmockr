@@ -123,7 +123,7 @@ wi_th <- function(.data, ..., .list = list()) {
     ) {
       abort("'wi_th' only accepts query, body, headers, basic_auth")
     }
-    if (any(duplicated(names(z)))) {
+    if (anyDuplicated(names(z)) > 0) {
       abort("can not have duplicated names")
     }
     assert_is(z$query, c("list", "partial"))
