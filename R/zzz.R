@@ -134,13 +134,10 @@ parseurl <- function(x) {
   tmp <- urltools::url_parse(x)
   tmp <- as.list(tmp)
   if (!is.na(tmp$parameter)) {
-    tmp$parameter <- sapply(
-      strsplit(tmp$parameter, "&")[[1]],
-      function(z) {
-        zz <- strsplit(z, split = "=")[[1]]
-        as.list(stats::setNames(zz[2], zz[1]))
-      },
-      USE.NAMES = FALSE
+    pairs <- strsplit(strsplit(tmp$parameter, "&")[[1]], split = "=")
+    tmp$parameter <- stats::setNames(
+      vapply(pairs, function(zz) list(zz[2]), list(1)),
+      vapply(pairs, function(zz) zz[1], "")
     )
   }
   tmp
