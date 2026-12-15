@@ -1,15 +1,27 @@
-webmockr (development version)
+webmockr (development version, to be 3.0.0)
 ==============
 
+## BREAKING CHANGES
+
 * `RequestPattern` is no longer exported (#145)
+
+## NEW FEATURES
+
 * Gains new functions `request_count()` to get the number of requests that matched a stub, and `request_counts()` to get the number of requests that matched each stub in the stub registry (#128)
-* Matching request bodies that are XML is now more flexible (#134). The body in a stub (`wi_th(body = )`) can be a list, an XML string, or an `xml2` document (`xml_document`); it's compared to the request body after both are parsed to a normalized list, so differences in attribute order, whitespace, comments, and the XML declaration no longer matter. Previously only list stubs worked (and only for simple cases), XML string stubs were compared as raw strings, and `xml_document` stubs errored. See `?wi_th` for details on how XML bodies are compared
-* Fixed XML to list conversion for request bodies: elements with text content (e.g., `<a>text</a>`) failed to convert, and XML attributes named like R attributes (e.g., `class`, `names`) were dropped
-* The warning thrown when a request body can't be parsed as XML ("xml to list conversion failed") now includes the parser's error message, and is now thrown whether the stub body is a list or a string. Previously it was never thrown for string stubs (#134)
-* Fixed `stub_request() %>% wi_th(body = <xml_document>)`, which errored when the stub was printed or compared with other stubs (#134)
 * Gains new function `request_registry_filter()` to filter requests that have matched stubs. can be used to introspect requests made during tests, or outside of tests (#154)
+
+## MINOR IMPROVEMENTS
+
+* Matching request bodies that are XML is now more flexible (#134). The body in a stub (`wi_th(body = )`) can be a list, an XML string, or an `xml2` document (`xml_document`); it's compared to the request body after both are parsed to a normalized list, so differences in attribute order, whitespace, comments, and the XML declaration no longer matter. Previously only list stubs worked (and only for simple cases), XML string stubs were compared as raw strings, and `xml_document` stubs errored. See `?wi_th` for details on how XML bodies are compared
 * Fix for upcoming httr2 1.4 (#155) thanks @hadley
 * Form-encoded request bodies (e.g., `httr::POST(encode = "form")`, `crul` `encode = "form"`) now match a list in `wi_th(body = )`. Previously the url-encoded string body was never converted to a list, so these requests failed to match. The order of names in a list body no longer matters (#130)
+
+## BUG FIXES
+
+* Fixed `stub_request() %>% wi_th(body = <xml_document>)`, which errored when the stub was printed or compared with other stubs (#134)
+* Fixed XML to list conversion for request bodies: elements with text content (e.g., `<a>text</a>`) failed to convert, and XML attributes named like R attributes (e.g., `class`, `names`) were dropped
+* The warning thrown when a request body can't be parsed as XML ("xml to list conversion failed") now includes the parser's error message, and is now thrown whether the stub body is a list or a string. Previously it was never thrown for string stubs (#134)
+
 
 webmockr 2.2.0
 ==============
