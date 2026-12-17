@@ -412,6 +412,32 @@ test_that("xml bodies: list stubs", {
   )
 })
 
+test_that("xml bodies: content types with parameters, case, and suffixes", {
+  skip_if_not_installed("xml2")
+
+  pattern <- xml_pattern(list(a = list(b = "x")))
+  body <- "<a><b>x</b></a>"
+  expect_true(pattern$matches(xml_sig(body, "text/xml; charset=utf-8")))
+  expect_true(pattern$matches(xml_sig(body, "Application/XML")))
+  expect_true(pattern$matches(xml_sig(body, "application/soap+xml")))
+  expect_false(pattern$matches(xml_sig(
+    "<a><b>y</b></a>",
+    "text/xml; charset=utf-8"
+  )))
+})
+
+test_that("body_format detects formats from content type strings", {
+  expect_equal(content_type_format("text/xml; charset=utf-8"), "xml")
+  expect_equal(content_type_format("application/json; charset=utf-8"), "json")
+  expect_equal(content_type_format("application/vnd.api+json"), "json")
+  expect_equal(content_type_format("text/javascript"), "json")
+  expect_equal(content_type_format("text/html"), "html")
+  expect_equal(content_type_format("application/x-yaml"), "yaml")
+  expect_equal(content_type_format("text/plain"), "plain")
+  expect_equal(content_type_format(""), "")
+  expect_equal(content_type_format(NULL), "")
+})
+
 test_that("xml bodies: xml string stubs", {
   skip_if_not_installed("xml2")
 

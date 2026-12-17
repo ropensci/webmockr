@@ -279,13 +279,13 @@ BodyPattern <- R6::R6Class(
           return(TRUE)
         }
         pattern <- self$pattern
-        if (private$body_format(content_type) == "xml") {
+        if (content_type_format(content_type) == "xml") {
           # a list can't distinguish xml attributes from child elements, so
           # put it in the same normalized form as the parsed xml body
           pattern <- normalize_xml_list(pattern)
         }
         body <- private$body_as_hash(body, content_type)
-        if (private$body_format(content_type) != "xml") {
+        if (content_type_format(content_type) != "xml") {
           # like hashes in WebMock, the order of names doesn't matter
           pattern <- sort_by_names(pattern)
           body <- sort_by_names(body)
@@ -340,15 +340,6 @@ BodyPattern <- R6::R6Class(
       }
       private$matching_hashes(parsed[[1]], parsed[[2]])
     },
-    body_format = function(content_type) {
-      if (is_empty(content_type)) {
-        content_type <- ""
-      }
-      if (grepl("json", content_type)) {
-        return("json")
-      }
-      BODY_FORMATS[[content_type]] %||% ""
-    },
     matching_hashes = function(pattern, body) {
       if (is_null(pattern)) {
         return(FALSE)
@@ -390,7 +381,7 @@ BodyPattern <- R6::R6Class(
       if (inherits(body, "form_file")) {
         body <- unclass(body)
       }
-      bctype <- private$body_format(content_type)
+      bctype <- content_type_format(content_type)
       if (bctype == "json") {
         jsonlite::fromJSON(body, FALSE)
       } else if (bctype == "xml") {
@@ -431,6 +422,34 @@ BODY_FORMATS <- list(
   "text/yaml" = "yaml",
   "text/plain" = "plain"
 )
+
+# map a content type string to a body format name (e.g., "json", "xml")
+content_type_format <- function(content_type) {
+  if (is_empty(content_type)) {
+    content_type <- ""
+  }
+  # drop parameters like "; charset=utf-8" and normalize case
+  ct <- tolower(trimws(sub(";.*$", "", content_type)))
+  if (!nzchar(ct)) {
+    return("")
+  }
+  if (!is.null(BODY_FORMATS[[ct]])) {
+    return(BODY_FORMATS[[ct]])
+  }
+  if (grepl("json", ct)) {
+    return("json")
+  }
+  if (grepl("xml", ct)) {
+    return("xml")
+  }
+  if (grepl("html", ct)) {
+    return("html")
+  }
+  if (grepl("yaml", ct)) {
+    return("yaml")
+  }
+  ""
+}
 
 # sort named lists by their names, recursively; unnamed lists (arrays) keep
 # their order

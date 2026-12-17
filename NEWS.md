@@ -19,6 +19,7 @@ webmockr (development version, to be 3.0.0)
 ## BUG FIXES
 
 * Fixed `stub_request() %>% wi_th(body = <xml_document>)`, which errored when the stub was printed or compared with other stubs (#134)
+* Request body format detection now ignores content type parameters and case, and recognizes more content types: e.g., `text/xml; charset=utf-8`, `Application/XML`, and structured suffixes like `application/soap+xml` are now parsed as XML, and types containing `html` or `yaml` are detected. Previously only exact content type names (and types containing `json`) were recognized, so XML bodies with a charset parameter were compared as raw strings (#132)
 * Fixed XML to list conversion for request bodies: elements with text content (e.g., `<a>text</a>`) failed to convert, and XML attributes named like R attributes (e.g., `class`, `names`) were dropped
 * The warning thrown when a request body can't be parsed as XML ("xml to list conversion failed") now includes the parser's error message, and is now thrown whether the stub body is a list or a string. Previously it was never thrown for string stubs (#134)
 
