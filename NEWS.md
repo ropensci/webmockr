@@ -1,4 +1,4 @@
-webmockr (development version, to be 3.0.0)
+webmockr 3.0.0
 ==============
 
 ## BREAKING CHANGES

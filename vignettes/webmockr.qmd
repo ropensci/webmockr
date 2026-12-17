@@ -270,7 +270,7 @@ Once a stub runs out of responses, it keeps returning the last one. The exceptio
 ### Timeouts and errors
 
 `to_timeout()` simulates a request timing out, and `to_raise()` raises an exception of
-your choosing. `to_raise()` takes [fauxpas](https://docs.ropensci.org/fauxpas/)
+your choosing. `to_raise()` takes [fauxpas](https://sckott.github.io/fauxpas/)
 HTTP error classes (or any R6 error class generator).
 
 ```{r}
